@@ -1,0 +1,576 @@
+'use strict';
+/* =========================================================
+   fighter.js — 角色实例 / 状态机 / 物理
+   状态: idle walk crouch air attack hitstun blockstun knockdown getup ko win intro
+   ========================================================= */
+
+class Fighter {
+  constructor(game, def, index, x, facing) {
+    this.game = game;
+    this.def = def;
+    this.index = index;
+
+    this.maxHp = def.stats.hp;
+    this.hp = this.maxHp;
+    this.hpTrail = this.maxHp;   // 血条延迟白条
+    this.meter = 0;
+    this.maxMeter = 100;
+
+    this.x = x;
+    this.y = GROUND_Y;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = facing;
+    this.grounded = true;
+
+    this.state = 'intro';
+    this.stateT = 0;
+
+    this.move = null;
+    this.moveFrame = 0;
+    this.hitTargets = new Set();
+    this.lastHitFrame = -99;
+    this.hitsDone = 0;
+    this.canCancel = false;
+    this.chainCount = 0;
+
+    this.hitstun = 0;
+    this.blockstun = 0;
+    this.hitstop = 0;
+    this.flash = 0;
+    this.invuln = 0;
+    this.holdBack = false;
+    this.crouching = false;
+    this.blocking = false;
+
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.maxCombo = 0;
+
+    this.scaleMul = 1;
+    this.animT = Math.random() * 200;
+    this.dead = false;
+    this.airAtkUsed = false;
+    this.superFlashT = 0;
+    this.winT = 0;
+
+    // 跑步：双击前触发，按住方向维持
+    this.running = false;
+    this.runT = 0;
+    this.tapT = 0;          // 双击窗口倒计时
+    this.tapDir = 0;        // 上一次单击的方向（双击跑要同方向）
+    this.runDir = 0;        // 本次冲刺的方向
+    this.lastDirX = 0;      // 上一帧的横向输入（用于识别"按下"边沿）
+    this.walkPhase = 0;     // 走过的距离，驱动走路动画帧
+
+    // 朝向：输入驱动 + 战斗锁定
+    this.faceLockT = 0;     // 锁定剩余帧，期间方向输入改不了朝向
+    this.turnT = 0;         // 转身"甩劲"剩余帧（纯渲染，翻面当帧生效）
+    this.jumpG = 0;         // 跳跃专用重力；>0 表示这次腾空是主动跳的
+
+    // 输入缓冲：顿帧/硬直/收招期间按下的键不丢，恢复后立刻兑现
+    this.buf = { lp: 0, hp: 0, lk: 0, hk: 0, sp1: 0, sp2: 0, sup: 0 };
+    this.hitDir = 1;        // 最近一次受击方向（用于后仰姿态）
+    this.jitter = 0;        // 受击抖动帧数
+    this.denied = 0;        // 气不足提示帧数
+  }
+
+  reset(x, facing) {
+    this.hp = this.maxHp;
+    this.hpTrail = this.maxHp;
+    this.x = x; this.y = GROUND_Y;
+    this.vx = 0; this.vy = 0;
+    this.facing = facing;
+    this.grounded = true;
+    this.state = 'intro'; this.stateT = 0;
+    this.move = null; this.moveFrame = 0;
+    this.hitTargets.clear();
+    this.hitstun = this.blockstun = this.hitstop = this.flash = this.invuln = 0;
+    this.comboCount = 0; this.comboTimer = 0; this.maxCombo = 0;
+    this.dead = false;
+    this.canCancel = false;
+    this.chainCount = 0;
+    this.clearBuf();
+    this.jitter = 0;
+    this.denied = 0;
+    this.running = false; this.runT = 0; this.tapT = 0;
+    this.tapDir = 0; this.runDir = 0;
+    this.lastDirX = 0; this.walkPhase = 0;
+    this.faceLockT = 0; this.turnT = 0; this.jumpG = 0;
+  }
+
+  get opponent() { return this.game.other(this); }
+
+  /** 对手在我哪一侧：+1 在右，-1 在左。
+   *  指令输入（搓招的"前"）和防御判定（按住"后"）都以它为基准，
+   *  这样无论立绘朝哪边，玩家的操作语义都稳定。 */
+  get oppDir() {
+    const o = this.opponent;
+    if (!o) return this.facing;
+    return o.x >= this.x ? 1 : -1;
+  }
+
+  /** 改朝向：翻面当帧生效，只留 3 帧"甩劲"做视觉过渡（渲染层） */
+  setFacing(dir, lock) {
+    if (!dir || dir === this.facing) return false;
+    this.facing = dir;
+    this.turnT = TURN_ANIM;
+    // 脚下一点尘：翻面瞬间给个可见的落点，不然正面 chibi 镜像几乎看不出转
+    if (this.grounded && this.game && this.game.fx) {
+      this.game.fx.dust(this.x - dir * 12, this.y, 2, '#cfdcf0');
+    }
+    if (lock) this.faceLockT = lock;
+    return true;
+  }
+
+  /** 自动瞄准：出招 / 格挡 / 受击的瞬间转身面向对手 */
+  faceOpponent(lock) {
+    if (!AUTO_FACE_OPPONENT) return;
+    this.setFacing(this.oppDir, 0);
+    this.faceLockT = Math.max(this.faceLockT, lock || TURN_LOCK);
+  }
+
+  /** 这些状态下方向输入可以改朝向。
+   *  出招的**判定帧**期间必须锁住（否则判定框会甩到另一侧），
+   *  但判定结束后的收招期要放开——出完拳按反方向人不理你，就是玩家说的"朝向不灵"。 */
+  canSteerFacing() {
+    if (this.state === 'attack') {
+      const m = this.move;
+      return !!m && this.moveFrame >= m.startup + m.active;
+    }
+    return this.state === 'idle' || this.state === 'walk'
+      || this.state === 'crouch' || this.state === 'air';
+  }
+
+  /* ---------------- 判定体 ---------------- */
+  getHurtBox() {
+    if (this.dead) return { x: -9999, y: -9999, w: 0, h: 0 };
+    if (!this.grounded) {
+      // 空中收腿：底边抬离脚底 AIR_TUCK。不然蹲在半空时受击框还贴着地面，
+      // 对手站在原地出拳照样能把你打下来——"跳了个寂寞"。
+      return {
+        x: this.x - HURT_W / 2, y: this.y - AIR_TUCK - HURT_H_AIR,
+        w: HURT_W, h: HURT_H_AIR,
+      };
+    }
+    const h = (this.state === 'crouch' || this.crouching) ? HURT_H_CROUCH : HURT_H_STAND;
+    return { x: this.x - HURT_W / 2, y: this.y - h, w: HURT_W, h: h };
+  }
+
+  getPushBox() {
+    return { x: this.x - PUSH_W / 2, y: this.y - PUSH_H, w: PUSH_W, h: PUSH_H };
+  }
+
+  canBlock() {
+    if (this.dead) return false;
+    if (!this.grounded) return false;
+    if (this.state === 'attack' || this.state === 'hitstun' || this.state === 'knockdown'
+      || this.state === 'getup' || this.state === 'ko' || this.state === 'win') return false;
+    return this.holdBack;
+  }
+
+  isInvuln() {
+    return this.invuln > 0 || this.state === 'ko' || this.state === 'knockdown' && this.stateT < 6;
+  }
+
+  /* ---------------- 输入缓冲 ---------------- */
+  pushBuffer(inp) {
+    const p = inp && inp.pressed;
+    // 硬控状态下缓冲不衰减：玩家在被硬直期间按的键，一恢复就该兑现。
+    // 收招(attack)阶段照常衰减，这样连段取消仍然只有短暂窗口。
+    const hardLocked = this.hitstop > 0 || this.state === 'hitstun' || this.state === 'blockstun'
+      || this.state === 'knockdown' || this.state === 'getup' || this.state === 'ko';
+    for (const k in this.buf) {
+      if (p && p[k]) this.buf[k] = PRESS_BUFFER;
+      else if (this.buf[k] > 0 && !hardLocked) this.buf[k]--;
+    }
+    if (p && p.sup && this.meter < this.maxMeter && this.denied <= 0) this.denied = 30;
+    if (this.denied > 0) this.denied--;
+  }
+
+  /** 把"本帧按下"与"缓冲区里还热着的按下"合并成一个有效按键表 */
+  effectivePressed(inp) {
+    const raw = (inp && inp.pressed) || {};
+    const out = {};
+    for (const k in this.buf) out[k] = !!raw[k] || this.buf[k] > 0;
+    return out;
+  }
+
+  clearBuf() { for (const k in this.buf) this.buf[k] = 0; }
+
+  /* ---------------- 主循环 ---------------- */
+  tick(inp) {
+    this.animT++;
+
+    // 先收输入：顿帧/硬直期间按下的键必须留住，否则玩家会觉得"按键没反应"
+    this.pushBuffer(inp);
+    // 防御方向也要在顿帧里持续采样，否则被压制的瞬间松开/按下"后"会判定错
+    // "后" = 远离对手的方向，和立绘朝哪边无关（否则改成输入朝向后就永远防不住了）
+    if (inp) this.holdBack = inp.x !== 0 && inp.x === -this.oppDir;
+
+    // ---- 朝向：玩家按左就朝左，按右就朝右，按下当帧生效 ----
+    if (this.turnT > 0) this.turnT--;
+    if (this.faceLockT > 0) this.faceLockT--;
+    else if (inp && inp.x !== 0 && this.canSteerFacing()) this.setFacing(inp.x, 0);
+
+    // 血条延迟条
+    if (this.hpTrail > this.hp) this.hpTrail = Math.max(this.hp, this.hpTrail - this.maxHp * 0.006);
+
+    // 白闪要在顿帧里照样衰减，否则角色会在整个顿帧期间糊成一片白
+    if (this.flash > 0) this.flash--;
+    if (this.hitstop > 0) { this.hitstop--; return; }
+    if (this.invuln > 0) this.invuln--;
+    if (this.jitter > 0) this.jitter--;
+    if (this.comboTimer > 0) {
+      this.comboTimer--;
+      if (this.comboTimer === 0) this.comboCount = 0;
+    }
+    if (this.superFlashT > 0) this.superFlashT--;
+    this.stateT++;
+
+
+    switch (this.state) {
+      case 'attack': this.updateAttack(inp); break;
+      case 'hitstun': this.updateHitstun(); break;
+      case 'blockstun': this.updateBlockstun(); break;
+      case 'knockdown': this.updateKnockdown(); break;
+      case 'getup': if (this.stateT > 14) { this.state = 'idle'; this.stateT = 0; } break;
+      case 'ko': this.vx *= 0.9; break;
+      case 'win': this.vx = 0; break;
+      case 'intro': this.vx = 0; break;
+      default: this.updateFree(inp); break;
+    }
+
+    this.physics();
+
+    // 注意：这里原本有一段"按住后 + 对手出招 → 转身面向对手"的反射。
+    // 它会在对手整个出招过程里每帧刷新朝向锁定，玩家按着后退键却转不了身，
+    // 体感就是"朝向被抢走了 / 不跟手"。格挡瞬间的转身已经由 takeHit() 负责，
+    // 空挥不该动我的朝向，所以整段删掉。
+
+    // 记录本帧方向输入，供下一帧识别"按下"边沿（双击跑）
+    if (inp) this.lastDirX = inp.x;
+  }
+
+  /* ---------------- 自由态（可以行动） ---------------- */
+  updateFree(inp) {
+    this.crouching = this.grounded && inp.y > 0 && this.vy >= 0;
+
+    if (this.grounded) {
+      // 出招优先级最高
+      const m = this.pickMove(inp);
+      if (m && this.startMove(m)) return;
+
+      if (inp.y < 0) { this.jump(inp.x); return; }
+
+      if (this.crouching) {
+        this.state = 'crouch';
+        this.vx *= 0.28;
+        return;
+      }
+
+      // ---- 双击"前" = 起跑 ----
+      // 第一次按下开 14 帧窗口（约 230ms），窗口内同方向再点一次就起跑。
+      // 用 lastDirX 判边沿，所以按住不放不会误触发；后退方向不给冲刺，
+      // 否则玩家可以一路跑着逃，近战角色永远追不上。
+      if (inp.x !== 0 && this.lastDirX !== inp.x) {
+        if (this.tapT > 0 && this.tapDir === inp.x && inp.x === this.oppDir) this.startRun(inp.x);
+        this.tapT = 14;
+        this.tapDir = inp.x;
+      }
+      if (this.tapT > 0) this.tapT--;
+      if (inp.x === 0 || inp.x !== this.runDir) this.running = false;   // 松手/改向就收步
+
+      if (inp.x !== 0) {
+        // 朝对手走=前进速，背对对手走=后退速（后退天然更慢）
+        const towardOpp = inp.x === this.oppDir;
+        this.state = 'walk';
+        this.blocking = !towardOpp;
+        if (this.running && inp.x === this.runDir) {
+          // 4 帧内把速度提到跑速，之后一直维持
+          this.runT++;
+          const target = this.def.stats.runF * inp.x;
+          this.vx += (target - this.vx) * 0.5;
+        } else {
+          this.vx = (towardOpp ? this.def.stats.walkF : this.def.stats.walkB) * inp.x;
+        }
+      } else {
+        this.state = 'idle';
+        this.blocking = false;
+        // 松键立刻刹车：0.28 每帧，3 帧内基本停住（旧值 0.55 要蹭 9 帧，手感"飘"）
+        this.vx *= 0.28;
+      }
+    } else {
+      this.state = 'air';
+      this.crouching = false;
+      // 空中出招
+      const m = this.pickMove(inp);
+      if (m && this.startMove(m)) return;
+      // 极轻微空中控制
+      if (inp.x !== 0) this.vx += inp.x * 22;
+      this.vx = clamp(this.vx, -this.def.stats.jumpX * 1.25, this.def.stats.jumpX * 1.25);
+    }
+  }
+
+  startRun(dir) {
+    this.running = true;
+    this.runT = 0;
+    this.runDir = dir || this.facing;
+    this.game.fx.dust(this.x - this.runDir * 14, this.y, 4, '#dfe8f5');
+    SFX.play('swing');
+  }
+
+  jump(x) {
+    const groundY = this.y;
+    this.grounded = false;
+    this.vy = this.def.stats.jumpV;
+    this.vx = x * this.def.stats.jumpX;
+    this.state = 'air';
+    this.stateT = 0;
+    this.airAtkUsed = false;
+    // 起跳当帧就抬离地面：否则按 W 之后人物还在地上待一整帧，
+    // 读起来是"按了跳但没动"，而且低空挨招的窗口白白多一帧。
+    this.y += this.vy / 60;
+    // 起跳无敌：看到对手出拳再按跳也来得及脱身（格斗游戏的 prejump 帧）。
+    // 只对普通招/必杀有效，投射物照样会打中（isInvuln 在 checkHits 里的用法）。
+    this.invuln = Math.max(this.invuln, JUMP_INVULN);
+    // 上升段用跳跃专用重力：跳得利落（35 帧落地 vs 原来 46 帧），且不牵动击飞弧线
+    this.jumpG = this.def.stats.jumpGravity || this.def.stats.gravity;
+    this.game.fx.dust(this.x, groundY, 5, '#dfe8f5');
+    SFX.play('jump');
+  }
+
+  /* ---------------- 出招 ---------------- */
+  pickMove(inp) {
+    const P = this.effectivePressed(inp);   // 含输入缓冲，硬直结束后能立刻兑现
+    const M = inp.motion;
+    const anyAtk = P.lp || P.hp || P.lk || P.hk;
+    const mv = this.def.moves;
+
+    if ((P.sup || (M.qcf2 && anyAtk)) && this.meter >= 100) return mv.sup;
+    if (P.sp2 || (M.dp && anyAtk)) return mv.sp2;
+    if (P.sp1 || (M.qcf && anyAtk)) return mv.sp1;
+
+    if (!this.grounded) {
+      if (P.lp || P.lk) return mv.jlp;
+      if (P.hp || P.hk) return mv.jhk;
+      return null;
+    }
+    if (this.crouching || inp.y > 0) {
+      if (P.lp || P.hp) return mv.c_lp;
+      if (P.lk || P.hk) return mv.c_hk;
+      return null;
+    }
+    if (P.lp) return mv.lp;
+    if (P.hp) return mv.hp;
+    if (P.lk) return mv.lk;
+    if (P.hk) return mv.hk;
+    return null;
+  }
+
+  startMove(m, keepChain) {
+    if (!m) return false;
+    if (m.meterCost && this.meter < m.meterCost) return false;
+    if (m.meterCost) this.meter -= m.meterCost;
+
+    // 出招锁定转身：拳头/腿必须朝向对手，否则判定框全落在空气里。
+    // 锁定时长精确到"判定窗口结束"，不多锁一帧——多锁的部分就是手感上的迟钝。
+    this.faceOpponent(Math.max(2, m.startup + m.active - 1));
+
+    const prevChain = this.chainCount;
+    this.state = 'attack';
+    this.stateT = 0;
+    this.move = m;
+    this.moveFrame = 0;
+    this.hitTargets.clear();
+    this.lastHitFrame = -99;
+    this.hitsDone = 0;
+    this.canCancel = false;
+    this.chainCount = keepChain ? prevChain + 1 : 0;
+    this.crouching = !!m.crouch;
+    this.clearBuf();     // 缓冲区的按键已被这次出招消费掉
+
+    if (this.grounded) this.vx = m.vx ? m.vx * this.facing : 0;
+    else if (m.vx) this.vx = m.vx * this.facing;
+    if (m.vy) { this.vy = m.vy; this.grounded = false; this.jumpG = 0; }
+    if (m.isSuper) {
+      this.superFlashT = 34;
+      this.game.onSuperStart(this, m);
+    }
+    SFX.play(m.sfx || 'swing');
+    return true;
+  }
+
+  updateAttack(inp) {
+    const m = this.move;
+    if (!m) { this.state = 'idle'; return; }
+    this.moveFrame++;
+
+    if (m.vxHold) this.vx = m.vx * this.facing;
+    else if (this.grounded) this.vx *= 0.84;
+
+    // 投射物生成
+    if (m.projectile && this.moveFrame === m.startup) {
+      this.game.spawnProjectile(this, m);
+    }
+
+    // 连段取消判定（命中后可接更重的招 / 必杀）
+    if (this.canCancel && this.moveFrame > m.startup - 1) {
+      const nxt = this.pickMove(inp);
+      if (nxt && nxt !== m) {
+        const cur = m.rank, nn = nxt.rank;
+        const legal = nn >= 3 || (nn > cur && this.chainCount < 2);
+        if (legal) {
+          if (this.startMove(nxt, true)) return;
+        }
+      }
+    }
+
+    const total = m.startup + m.active + m.recovery;
+    if (this.moveFrame >= total) this.endMove();
+  }
+
+  endMove() {
+    this.move = null;
+    this.moveFrame = 0;
+    this.crouching = false;
+    this.state = this.grounded ? 'idle' : 'air';
+    this.stateT = 0;
+  }
+
+  /* ---------------- 受创 ---------------- */
+  updateHitstun() {
+    this.vx *= 0.88;
+    if (this.hitstun > 0) this.hitstun--;
+    if (this.hitstun <= 0) {
+      this.state = this.grounded ? 'idle' : 'air';
+      this.stateT = 0;
+      if (!this.grounded) this.vx *= 0.7;
+    }
+  }
+
+  updateBlockstun() {
+    this.vx *= 0.82;
+    if (this.blockstun > 0) this.blockstun--;
+    if (this.blockstun <= 0) {
+      this.state = this.grounded ? 'idle' : 'air';
+      this.stateT = 0;
+    }
+  }
+
+  updateKnockdown() {
+    this.vx *= 0.86;
+    if (this.grounded && this.stateT > 34) {
+      this.state = 'getup';
+      this.stateT = 0;
+      this.invuln = 16;
+    }
+  }
+
+  /* ---------------- 物理 ---------------- */
+  physics() {
+    this.x += this.vx / 60;
+    // 累积走过的距离，弹跳步按距离算步频（走得快步子自然就密，脚不打滑）
+    const prevPhase = this.walkPhase;
+    this.walkPhase += Math.abs(this.vx) / 60;
+
+    // 每次跨过一步的边界 = 落地瞬间 → 脚下扬尘
+    if (this.grounded && Math.abs(this.vx) > 90) {
+      const stride = this.running ? RUN_STRIDE : WALK_STRIDE;
+      if (Math.floor(this.walkPhase / stride) !== Math.floor(prevPhase / stride)) {
+        this.game.fx.dust(this.x - sgn(this.vx) * 15, this.y, this.running ? 4 : 2,
+          this.running ? '#e8eff8' : '#d6e2f0');
+      }
+    }
+    if (!this.grounded) {
+      // 跳跃用专用重力（上升/下落都更利落）；被击飞仍用 gravity，浮空连段的弧线不变。
+      const gv = this.jumpG > 0 ? this.jumpG : this.def.stats.gravity;
+      this.vy += gv / 60;
+      this.y += this.vy / 60;
+      if (this.y >= GROUND_Y) {
+        this.y = GROUND_Y;
+        const impact = this.vy;
+        this.vy = 0;
+        this.jumpG = 0;
+        // 必须先置回 grounded 再进 onLand —— 旧代码漏了这一步，
+        // 导致跳一次之后永远算"在空中"：走不动、不能防、地面招全失效。
+        this.grounded = true;
+        this.onLand(impact);
+      }
+    } else {
+      this.y = GROUND_Y;
+    }
+    this.x = clamp(this.x, STAGE_L, STAGE_R);
+  }
+
+  onLand(impact) {
+    if (!this.grounded) return;
+    if (impact > 420) this.game.fx.dust(this.x, this.y, 6, '#e6eef8');
+    if (impact > 420) SFX.play('land');
+
+    if (this.state === 'attack') {
+      this.endMove();
+    } else if (this.state === 'hitstun') {
+      // 空中受创落地 → 小幅度弹地后进入倒地
+      if (this.hitstun > 0 && impact > 600) {
+        this.state = 'knockdown';
+        this.stateT = 0;
+        this.vx *= 0.4;
+      }
+    } else if (this.state === 'knockdown') {
+      this.vx = 0;
+    } else if (this.state === 'ko') {
+      this.vx *= 0.5;
+    } else if (this.state === 'air') {
+      this.state = 'idle';
+    }
+  }
+
+  /* ---------------- 结算接口（由 Game 调用） ---------------- */
+  takeHit(move, blocked, from) {
+    const dmgRaw = move.damage;
+    this.hitDir = from.facing;
+    this.jumpG = 0;          // 被打之后回归普通受击框（不再收腿）
+    // 挨打/格挡时转身面向攻击者：受击后仰和格挡姿势才不会朝向反方向
+    this.faceOpponent(14);
+    if (blocked) {
+      const chip = Math.max(1, Math.round(dmgRaw * 0.12));
+      this.hp -= chip;
+      this.meter = Math.min(this.maxMeter, this.meter + 4);
+      this.blockstun = move.blockstun;
+      this.state = 'blockstun';
+      this.stateT = 0;
+      this.hitstop = Math.max(this.hitstop, Math.round(move.hitstop * 0.6));
+      this.vx = from.facing * 160;
+      this.jitter = 3;
+      return { dmg: chip, blocked: true };
+    }
+
+    const scale = Math.max(0.34, Math.pow(0.88, this.comboCount));
+    const dmg = Math.max(1, Math.round(dmgRaw * scale));
+    this.hp -= dmg;
+    this.meter = Math.min(this.maxMeter, this.meter + 5);
+    this.comboCount++;
+    this.maxCombo = Math.max(this.maxCombo, this.comboCount);
+    this.comboTimer = 96;
+    this.hitstun = move.hitstun;
+    this.flash = 6;
+    this.jitter = 5;
+    this.vx = from.facing * (move.launch ? 90 : 230);
+    if (move.launch) {
+      this.vy = move.launch;
+      this.grounded = false;
+      this.state = 'hitstun';
+    } else if (move.knockdown) {
+      this.vy = -340;
+      this.grounded = false;
+      this.state = 'knockdown';
+    } else {
+      this.state = 'hitstun';
+    }
+    this.stateT = 0;
+    this.move = null;
+    this.hitstop = Math.max(this.hitstop, move.hitstop);
+    return { dmg: dmg, blocked: false };
+  }
+}

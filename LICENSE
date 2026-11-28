@@ -1,0 +1,41 @@
+MIT License
+
+Copyright (c) 2026 Kitsune Clash
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+
+素材说明（中文）
+
+上面这份 MIT 许可只覆盖 src/ 下的源代码。
+
+assets/ 下的角色立绘版权归作者所有，随本项目一并分发，供学习、试玩与个人
+使用。它们不在 MIT 许可范围内，未经许可不得单独提取用于商业项目或再分发。
+
+--------------------------------------------------------------------------------
+
+Art assets notice
+
+The MIT license above covers the source code under src/ only.
+
+The character artwork under assets/ is copyright the author and is distributed
+together with this project for personal, learning and demo use. It is NOT
+covered by the MIT license and may not be extracted for commercial projects or
+redistributed on its own without permission.
