@@ -8,7 +8,7 @@
 
 | 角色 | 本项目内 id | 原作者 | 小红书主页 |
 |---|---|---|---|
-| 小狐狐 | `xiaohuhu` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
+| 小狐狐 | `xiaohuhu` | **弓长狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
 | 钢板 | `gangban` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
 
 **角色名「小狐狐 / 钢板」也是原作者起的**，本项目沿用这两个名字，是为了让人一眼对上原帖，不代表本项目做了什么设定。招式表、判定帧、数值与玩法是本项目自己写的，跟原作者无关。
@@ -61,7 +61,7 @@ The 16 PNG files in this directory are the character artwork for *Kitsune Clash*
 
 | Character | id in this repo | Original creator | Profile |
 |---|---|---|---|
-| 小狐狐 (Xiao Huhu) | `xiaohuhu` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
+| 小狐狐 (Xiao Huhu) | `xiaohuhu` | **弓长狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
 | 钢板 (Gangban) | `gangban` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
 
 The character names 小狐狐 / 钢板 also come from the original creators. This project reuses them so the artwork stays identifiable; the movesets, frame data, stats and gameplay are this project's own work.

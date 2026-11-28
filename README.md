@@ -315,7 +315,7 @@ kitsune-clash/
 ## 致谢
 
 - **角色设定、角色名与原始参考图**（分属两位小红书博主）：
-  - 小狐狐 → **弓张狐** · https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19
+  - 小狐狐 → **弓长狐** · https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19
   - 钢板 → **P仔** · https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e
 - 立绘是在这些参考图的基础上，用绘画模型生成、再按格斗游戏需求重绘成 8 个姿势位的，不是原作者的原始作品
 - 招式表、判定帧、数值与玩法为本项目所写，与原作者无关
