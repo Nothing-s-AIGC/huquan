@@ -1,0 +1,6 @@
+# 统一成 LF：Windows 上 checkout 不会把 js/css 改成 CRLF，跨平台 diff 才干净
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.zip binary
