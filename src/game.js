@@ -451,8 +451,9 @@ class FightScene {
 function drawMoveList(ctx, scene) {
   const def = scene.p1def;
   ctx.save();
-  ctx.fillStyle = 'rgba(6,12,24,0.93)';
-  roundRect(ctx, VIEW_W / 2 - 250, 96, 500, 394, 14);
+  // 不透明填充：招式表是逐行读的，背后 60px 的 ROUND 大字即使只剩 2.5% 透光也会干扰阅读
+  ctx.fillStyle = '#080e1c';
+  roundRect(ctx, VIEW_W / 2 - 250, 96, 500, 416, 14);
   ctx.fill();
   ctx.strokeStyle = 'rgba(140,190,240,0.4)';
   ctx.lineWidth = 1.6; ctx.stroke();
@@ -464,9 +465,9 @@ function drawMoveList(ctx, scene) {
     ['轻拳 · 重拳', 'J · K'],
     ['轻脚 · 重脚', 'U · I'],
     ['防御', '按住 远离对手的方向'],
-    ['必杀 A', '↓↘→ + 攻击　或　L'],
-    ['必杀 B', '→↓↘ + 攻击　或　;'],
-    ['超必杀（气满）', '↓↘→↓↘→ + 攻击　或　空格'],
+    ['必杀 A', 'L　（或 ↓↘→ + 攻击）'],
+    ['必杀 B', ';　（或 →↓↘ + 攻击）'],
+    ['超必杀（气满）', '空格　（或 ↓↘→↓↘→ + 攻击）'],
   ];
   let y = 162;
   for (const r of rows) {
@@ -476,7 +477,7 @@ function drawMoveList(ctx, scene) {
   }
 
   y += 6;
-  drawText(ctx, '必杀技', VIEW_W / 2, y, 15, '#9fd8ff', 'left', '800');
+  drawText(ctx, '必杀技', 250, y, 15, '#9fd8ff', 'left', '800');
   y += 20;
   const list = [def.moves.sp1, def.moves.sp2, def.moves.sup];
   for (const m of list) {
@@ -486,9 +487,13 @@ function drawMoveList(ctx, scene) {
   }
 
   // 底部两行操作提示（和上面的列表留 18px 间距，别叠字）
-  drawText(ctx, '朝向：按 A/D 立刻转向该侧（出招 / 格挡的瞬间自动转身面向对手）', 250, y + 14, 12, 'rgba(150,196,240,0.9)', 'left', '600');
-  drawText(ctx, '双击"朝对手"方向 = 冲刺　W 起跳：4 帧无敌 + 可越过对手 / 躲站桩拳', 250, y + 34, 12, 'rgba(150,196,240,0.9)', 'left', '600');
-  drawText(ctx, '游戏已暂停　·　Tab 继续　·　Esc 暂停菜单', 250, y + 54, 12, 'rgba(255,214,120,0.95)', 'left', '700');
+  drawText(ctx, '★ 必杀按 L / ; / 空格 直接出，不用搓招',
+    250, y + 14, 11, 'rgba(120,214,255,0.98)', 'left', '700');
+  drawText(ctx, '　↘ = 摇杆斜下；键盘上＝同时按住 下(S) + 前(D)，按这个顺序搓也能出',
+    250, y + 32, 11, 'rgba(120,214,255,0.9)', 'left', '500');
+  drawText(ctx, '朝向：按 A/D 立刻转向该侧（出招 / 格挡的瞬间自动转身面向对手）', 250, y + 50, 11, 'rgba(150,196,240,0.9)', 'left', '600');
+  drawText(ctx, '双击"朝对手"方向 = 冲刺　W 起跳：4 帧无敌 + 可越过对手 / 躲站桩拳', 250, y + 68, 11, 'rgba(150,196,240,0.9)', 'left', '600');
+  drawText(ctx, '游戏已暂停　·　Tab 继续　·　Esc 暂停菜单', 250, y + 86, 12, 'rgba(255,214,120,0.95)', 'left', '700');
   ctx.restore();
 }
 
@@ -942,10 +947,10 @@ class Game {
 
     // 招式简表
     const mv = cur.moves;
-    drawText(ctx, '必杀A ' + mv.sp1.label + '　' + mv.sp1.cmd + '　　必杀B ' + mv.sp2.label + '　' + mv.sp2.cmd,
-      VIEW_W / 2, 488, 12, 'rgba(170,200,230,0.82)', 'center', '500');
-    drawText(ctx, '超必杀 ' + mv.sup.label + '　' + mv.sup.cmd,
-      VIEW_W / 2, 510, 12, 'rgba(255,214,120,0.85)', 'center', '600');
+    drawText(ctx, '必杀A ' + mv.sp1.label + ' [L]　　必杀B ' + mv.sp2.label + ' [;]　　Tab 看完整招式表',
+      VIEW_W / 2, 488, 13, 'rgba(170,200,230,0.9)', 'center', '600');
+    drawText(ctx, '超必杀 ' + mv.sup.label + ' [空格] 气满时可用',
+      VIEW_W / 2, 510, 12, 'rgba(255,214,120,0.88)', 'center', '600');
 
     // 选中标记（卡片上方的下指箭头）
     const cxSel = this.selIdx === 0 ? 268 : 692;
