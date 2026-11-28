@@ -90,11 +90,11 @@ function spritePoseFor(f) {
    判断单张图朝向的可靠办法：**看尾巴在画面哪一侧** —— 尾巴长在背后，
    "尾巴在左" = 角色朝右。别靠脸/重心判断，正面 chibi 上它们几乎对称。 */
 const CHAR_BASE = {
-  baishuang: -1,   // 站姿/拳/跳/格挡/受击/胜利 都是朝左画的
-  feitao: 1,       // 整套朝右
+  xiaohuhu: -1,    // 站姿/拳/跳/格挡/受击/胜利 都是朝左画的
+  gangban: 1,      // 整套朝右
 };
 const POSE_BASE = {
-  baishuang: {
+  xiaohuhu: {
     kick: 1,       // 例外：kick 这张原图朝右
     // cast 也是例外，而且判据不能用尾巴 —— 这张是正面站姿、双手各托一颗冰球，
     // 尾巴只是从裙后偏右垂下来。真正的方向看"哪颗球是发力手"：
@@ -104,7 +104,7 @@ const POSE_BASE = {
     // "施法只有一个朝向 / 方向不对"。
     cast: 1,
   },
-  feitao: {},
+  gangban: {},
 };
 function poseBase(charId, poseName) {
   const t = POSE_BASE[charId];
@@ -118,8 +118,8 @@ function poseBase(charId, poseName) {
    作用：手部蓄力光效、投射物出膛位置都对准"前手那颗球"，
    而不是写死 f.x + 42 —— 抬手位置对不上时，光效看起来就像"从肚子上飞出去"。 */
 const CAST_ORB = {
-  baishuang: { x: 292, y: 232, back: { x: 60, y: 258 } },   // 双手各一颗，前手在右
-  feitao: { x: 294, y: 203 },                              // 单球前推，没有"背手球"
+  xiaohuhu: { x: 292, y: 232, back: { x: 60, y: 258 } },   // 双手各一颗，前手在右
+  gangban: { x: 294, y: 203 },                             // 单球前推，没有"背手球"
 };
 
 /* ---------- 程序化走路 / 跑步 ----------

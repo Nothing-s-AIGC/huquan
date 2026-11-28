@@ -1,6 +1,6 @@
 // 由 slice_sprites.py 自动生成，请勿手改
 const SPRITE_MANIFEST = {
-  "baishuang": {
+  "xiaohuhu": {
     "scale": 0.412,
     "poses": {
       "idle": {
@@ -53,7 +53,7 @@ const SPRITE_MANIFEST = {
       }
     }
   },
-  "feitao": {
+  "gangban": {
     "scale": 0.4034,
     "poses": {
       "idle": {

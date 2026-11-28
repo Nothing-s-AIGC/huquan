@@ -91,8 +91,8 @@ function buildNormals(c) {
 /* =========================================================
    小狐狐 — 雪狐 · 冰系 · 控场型（远距离压制 / 对空强）
    ========================================================= */
-const CHAR_BAISHUANG = {
-  id: 'baishuang',
+const CHAR_XIAOHUHU = {
+  id: 'xiaohuhu',
   name: '小狐狐',
   title: '雪狐 · 霜之舞',
   element: 'ice',
@@ -150,8 +150,8 @@ const CHAR_BAISHUANG = {
 /* =========================================================
    钢板 — 粉狐 · 火系 · 突进型（贴身连段 / 机动高）
    ========================================================= */
-const CHAR_FEITAO = {
-  id: 'feitao',
+const CHAR_GANGBAN = {
+  id: 'gangban',
   name: '钢板',
   title: '炎狐 · 桃花火',
   element: 'fire',
@@ -227,6 +227,6 @@ function buildChar(def) {
   return c;
 }
 
-const CHAR_LIST = [buildChar(CHAR_BAISHUANG), buildChar(CHAR_FEITAO)];
+const CHAR_LIST = [buildChar(CHAR_XIAOHUHU), buildChar(CHAR_GANGBAN)];
 const CHAR_BY_ID = {};
 CHAR_LIST.forEach((c) => { CHAR_BY_ID[c.id] = c; });

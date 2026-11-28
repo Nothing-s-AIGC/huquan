@@ -8,20 +8,22 @@
 
 | 角色 | 本项目内 id | 原作者 | 小红书主页 |
 |---|---|---|---|
-| 小狐狐 | `baishuang` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
-| 钢板 | `feitao` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
+| 小狐狐 | `xiaohuhu` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
+| 钢板 | `gangban` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
 
-立绘是在这些参考图的基础上，用绘画模型生成、再按格斗游戏的需求重绘成 8 个姿势位的，不是原作者的原始作品。角色名（小狐狐 / 钢板）是本项目起的，不代表原作者的设定。
+**角色名「小狐狐 / 钢板」也是原作者起的**，本项目沿用这两个名字，是为了让人一眼对上原帖，不代表本项目做了什么设定。招式表、判定帧、数值与玩法是本项目自己写的，跟原作者无关。
+
+立绘是在这些参考图的基础上，用绘画模型生成、再按格斗游戏的需求重绘成 8 个姿势位的，不是原作者的原始作品。
 
 如果你 fork 后继续使用这套素材，请把上面这张出处表一起保留。
 
 ## 权利状态
 
-**这套素材不适用任何开源许可证，版权归原作者所有。**
+**这套素材不适用任何开源许可证，版权在原作者手里；如需使用，请向原作者申请。**
 
 - 仓库根目录的 `LICENSE`（MIT）**只覆盖 `src/` 下的代码**，不覆盖本目录。
-- 项目作者没有从原作者处取得可转授的许可，所以**本仓库不授予你对这套素材的任何使用权**——想用请自行联系原作者。
-- 这些文件随仓库分发，仅为让 Demo 打开就能看到完整效果。
+- 本项目没有从原作者处取得可转授的许可，因此无权替你授权任何事。
+- 这些文件随仓库分发，仅为让 Demo 打开就能看到完整效果；fork 下来自己玩、读改代码、截图介绍项目都不需要另外申请。
 
 ## 你可以做什么
 
@@ -59,12 +61,16 @@ The 16 PNG files in this directory are the character artwork for *Kitsune Clash*
 
 | Character | id in this repo | Original creator | Profile |
 |---|---|---|---|
-| 小狐狐 (Xiao Huhu) | `baishuang` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
-| 钢板 (Gangban) | `feitao` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
+| 小狐狐 (Xiao Huhu) | `xiaohuhu` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
+| 钢板 (Gangban) | `gangban` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
+
+The character names 小狐狐 / 钢板 also come from the original creators. This project reuses them so the artwork stays identifiable; the movesets, frame data, stats and gameplay are this project's own work.
+
+The sprites were generated with an image model from those reference illustrations and redrawn into eight pose slots for a fighting game — they are not the creators' original artwork.
 
 If you fork this project and keep using the artwork, keep this credit table intact.
 
-**Rights** — this artwork is **not released under any open-source license**. Copyright remains with the original creator. The MIT license in the repository root covers the source code under `src/` only. The project author holds no right to sublicense this artwork, so **this repository grants you no permission to reuse it**; contact the original creator instead. The files are bundled solely so the demo renders out of the box.
+**Rights** — this artwork is **not released under any open-source license**, and **if you want to use it, ask the original creators**. Copyright remains with them. The MIT license in the repository root covers the source code under `src/` only. This project holds no sublicensable rights, so it cannot grant you anything on their behalf. The files are bundled solely so the demo renders out of the box; playing the fork, reading or modifying the code, and screenshotting the project need no further permission.
 
 Please do not extract the artwork for use in another game or product, redistribute it as an asset pack, include it in a dataset, or use it commercially. These terms are stated on behalf of the original creator, not asserted by the project author.
 
