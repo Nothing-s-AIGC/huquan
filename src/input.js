@@ -13,6 +13,7 @@ const KEYMAP = {
   KeyJ: 'lp', KeyK: 'hp', KeyU: 'lk', KeyI: 'hk',
   KeyL: 'sp1', Semicolon: 'sp2', Space: 'sup',
   Enter: 'confirm', Escape: 'pause', Tab: 'help', KeyR: 'restart',
+  KeyB: 'records',
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
 };
 
@@ -21,7 +22,7 @@ const KEY_LABEL = {
   left: '←', right: '→', up: '↑', down: '↓',
   lp: 'J', hp: 'K', lk: 'U', hk: 'I',
   sp1: 'L', sp2: ';', sup: 'SP',
-  confirm: '⏎', pause: 'Esc', help: 'Tab', restart: 'R',
+  confirm: '⏎', pause: 'Esc', help: 'Tab', restart: 'R', records: 'B',
 };
 
 class InputManager {

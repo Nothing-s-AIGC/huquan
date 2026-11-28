@@ -117,6 +117,15 @@ class FightScene {
     this.koDone = false;
     this.showMoves = false;
     this.pushDir = 0;
+
+    // 战绩：fighter.maxCombo 每回合 reset() 都会清零，所以"全场最大连击"必须
+    // 在对局层自己累加，不能直接读最后一回合的值。
+    this.t0 = game.totalT;
+    this.matchMaxCombo = 0;
+    this.record = null;          // 结算后 RECORDS.add 的回执（是否破纪录等）
+    this.prevBest = 0;           // 开打前的历史最佳连击，用来判断"新纪录"
+    RECORDS.best().then((b) => { this.prevBest = b ? b.maxCombo : 0; });
+
     this.startRound(true);
   }
 
@@ -165,6 +174,12 @@ class FightScene {
     // 打击顿帧期间冻结特效，出顿帧再继续播放 —— 这是"肉"的来源
     const frozen = this.fighters[0].hitstop > 0 || this.fighters[1].hitstop > 0;
     if (!frozen) this.game.fx.update();
+
+    // 全场最大连击：只统计玩家（index 0）。回合重置会清掉 fighter.maxCombo，
+    // 所以这里逐帧取最大值累加，跨回合不会被抹掉。
+    if (this.fighters[0].maxCombo > this.matchMaxCombo) {
+      this.matchMaxCombo = this.fighters[0].maxCombo;
+    }
 
     if (this.phase === 'fight') {
       this.timer--;
@@ -385,10 +400,26 @@ class FightScene {
       this.phaseT = 0;
       this.banner = null;
       SFX.play('round');
+      this.saveRecord(w);
       return;
     }
     this.round++;
     this.startRound(false);
+  }
+
+  /* 打完一场就存档。写失败（隐私模式/配额满）不打断结算 —— 结算页照样显示，
+     只是不带"已保存"字样，这一点在 drawMatchResult 里如实反映。 */
+  saveRecord(winnerIdx) {
+    const rec = {
+      ts: Date.now(),
+      charId: this.p1def.id,
+      charName: this.p1def.name,
+      win: winnerIdx === 0,
+      score: [this.wins[0], this.wins[1]],
+      maxCombo: this.matchMaxCombo,
+      durSec: Math.round((this.game.totalT - this.t0) / 60),
+    };
+    RECORDS.add(rec).then((res) => { this.record = res; });
   }
 
   /* ---------------- draw ---------------- */
@@ -479,10 +510,89 @@ function drawMatchResult(ctx, scene) {
   const score = scene.wins[0] + ' : ' + scene.wins[1];
   drawTextOutline(ctx, score, VIEW_W / 2, 330, 44, '#ffe680', 'rgba(4,8,18,0.9)', 7, 'center', '900');
 
+  // 战绩：本场连击 vs 历史最佳。回执还没回来（异步）就先不画，避免闪一下 0。
+  const rec = scene.record;
+  if (rec && scene.phaseT > 30) {
+    const bestNow = Math.max(rec.prevBest, rec.record.maxCombo);
+    drawText(ctx, '本场最大连击 ' + rec.record.maxCombo + '　·　历史最佳 ' + bestNow,
+      VIEW_W / 2, 374, 15, 'rgba(200,222,246,0.95)', 'center', '600');
+    if (rec.isBest) {
+      ctx.save();
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(scene.game.totalT * 0.12);
+      drawTextOutline(ctx, '新 纪 录 ！', VIEW_W / 2, 404, 20, '#ffd24d', 'rgba(4,8,18,0.9)', 5, 'center', '900');
+      ctx.restore();
+    } else if (!rec.saved) {
+      // 存不下就说明存不下。这里不能假装存好了。
+      drawText(ctx, '本机没能存下这场（浏览器存储不可用）', VIEW_W / 2, 404, 12, 'rgba(255,180,180,0.8)', 'center', '500');
+    }
+  }
+
   if (scene.phaseT > 40) {
     ctx.globalAlpha = 0.6 + 0.4 * Math.sin(scene.game.totalT * 0.09);
-    drawText(ctx, '按 回车 或 J 返回选人', VIEW_W / 2, 400, 15, '#ffffff', 'center', '700');
+    drawText(ctx, '按 回车 或 J 返回选人', VIEW_W / 2, 442, 15, '#ffffff', 'center', '700');
   }
+  ctx.restore();
+}
+
+/* ---------------- 战绩榜（标题页按 B） ---------------- */
+function drawRecords(ctx, game) {
+  const data = game.records;
+  const PX = VIEW_W / 2 - 300, PY = 78, PW = 600, PH = 396;
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,8,18,0.90)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // 面板要实心：标题页背后有大字和立绘，只描边不填底会透上来，榜就读不清了
+  roundRect(ctx, PX, PY, PW, PH, 16);
+  ctx.fillStyle = 'rgba(10,18,32,0.97)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,180,255,0.35)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  drawTextOutline(ctx, '战 绩 榜', VIEW_W / 2, 112, 30, '#ffffff', 'rgba(6,12,24,0.9)', 6, 'center', '900');
+  drawText(ctx, '按最大连击排名，连击相同则用时短的靠前', VIEW_W / 2, 142, 12,
+    'rgba(190,214,240,0.75)', 'center', '500');
+
+  if (!data) {
+    drawText(ctx, '读取中…', VIEW_W / 2, 260, 16, 'rgba(200,222,246,0.9)', 'center', '600');
+  } else if (!data.list.length) {
+    drawText(ctx, '还没有战绩', VIEW_W / 2, 244, 18, 'rgba(200,222,246,0.9)', 'center', '700');
+    drawText(ctx, '打完一场（三局两胜）就会记下来', VIEW_W / 2, 274, 13,
+      'rgba(190,214,240,0.7)', 'center', '500');
+  } else {
+    const COL = [PX + 44, PX + 92, PX + 322, PX + 428, PX + 520];
+    // 表头
+    const hc = 'rgba(150,180,215,0.8)';
+    drawText(ctx, '#', COL[0], 176, 11, hc, 'left', '700');
+    drawText(ctx, '角色', COL[1], 176, 11, hc, 'left', '700');
+    drawText(ctx, '最大连击', COL[2], 176, 11, hc, 'center', '700');
+    drawText(ctx, '用时', COL[3], 176, 11, hc, 'center', '700');
+    drawText(ctx, '结果', COL[4], 176, 11, hc, 'center', '700');
+    roundRect(ctx, PX + 32, 192, PW - 64, 1, 0.5);
+    ctx.fillStyle = 'rgba(120,180,255,0.18)';
+    ctx.fill();
+
+    data.list.forEach(function (r, i) {
+      const y = 214 + i * 32;
+      const gold = i === 0;
+      const c = gold ? '#ffd24d' : 'rgba(226,236,250,0.92)';
+      drawText(ctx, String(i + 1), COL[0], y, 16, c, 'left', '800');
+      drawText(ctx, r.charName || '-', COL[1], y, 16, c, 'left', '700');
+      drawText(ctx, String(r.maxCombo), COL[2], y, 20, c, 'center', '900');
+      drawText(ctx, r.durSec + 's', COL[3], y, 14, c, 'center', '600');
+      drawText(ctx, r.win ? '胜' : '负', COL[4], y, 14,
+        r.win ? 'rgba(140,235,170,0.95)' : 'rgba(255,150,150,0.9)', 'center', '700');
+    });
+
+    const st = data.stats;
+    drawText(ctx, '共 ' + st.matches + ' 场　胜 ' + st.wins + ' 场　胜率 '
+      + Math.round(st.wins / st.matches * 100) + '%',
+      VIEW_W / 2, 386, 12, 'rgba(190,214,240,0.75)', 'center', '600');
+  }
+
+  drawText(ctx, 'B 或 Esc 关闭　·　战绩存在本机浏览器里，换设备看不到',
+    VIEW_W / 2, 440, 11, 'rgba(150,180,215,0.65)', 'center', '500');
   ctx.restore();
 }
 
@@ -529,6 +639,8 @@ class Game {
     this.vsT = 0;
     this.titleT = 0;
     this.selT = 0;
+    this.showRecords = false;    // 标题页的战绩榜遮罩
+    this.records = null;         // 读到之前是 null，绘制层据此显示"读取中"
 
     // 预览用假人
     this.preview = CHAR_LIST.map((def, i) => {
@@ -642,7 +754,22 @@ class Game {
       case 'title':
         this.titleT++;
         this.preview.forEach((p) => p.animT++);
-        if (I.pressed.lp || I.pressed.sup || I.pressed.confirm) {
+        // 战绩榜：和招式表/暂停同一个规矩 —— 开关待在场景层，永远被轮询，
+        // 不塞进任何会被自己冻住的 update 里。
+        if (I.pressed.records) {
+          this.showRecords = !this.showRecords;
+          SFX.play(this.showRecords ? 'ui_move' : 'ui_ok');
+          if (this.showRecords) {
+            this.records = null;                      // 先清空，下次打开必定重读
+            RECORDS.board().then((d) => { this.records = d; });
+          }
+        }
+        if (this.showRecords && I.pressed.pause) {
+          this.showRecords = false;
+          SFX.play('ui_ok');
+        }
+        // 遮罩开着时不接受"开始游戏"，否则按 Esc 关榜的同时会误进选人
+        if (!this.showRecords && (I.pressed.lp || I.pressed.sup || I.pressed.confirm)) {
           SFX.play('ui_ok');
           this.toSelect();
         }
@@ -745,6 +872,9 @@ class Game {
     drawText(ctx, '按 J / 空格 开始', VIEW_W / 2, 372, 20, '#ffe680', 'center', '800');
     ctx.restore();
     drawText(ctx, 'A/D 移动（按哪边就朝哪边）　W 跳　S 蹲　J K 拳　U I 脚　L ; 必杀　空格 超必杀', VIEW_W / 2, 506, 12, 'rgba(190,214,240,0.75)', 'center', '500');
+    drawText(ctx, 'B 战绩榜', VIEW_W / 2, 528, 12, 'rgba(255,214,120,0.75)', 'center', '600');
+
+    if (this.showRecords) drawRecords(ctx, this);
   }
 
   drawSelect(ctx) {
