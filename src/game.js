@@ -453,7 +453,7 @@ function drawMoveList(ctx, scene) {
   ctx.save();
   // 不透明填充：招式表是逐行读的，背后 60px 的 ROUND 大字即使只剩 2.5% 透光也会干扰阅读
   ctx.fillStyle = '#080e1c';
-  roundRect(ctx, VIEW_W / 2 - 250, 96, 500, 416, 14);
+  roundRect(ctx, VIEW_W / 2 - 250, 96, 500, 394, 14);
   ctx.fill();
   ctx.strokeStyle = 'rgba(140,190,240,0.4)';
   ctx.lineWidth = 1.6; ctx.stroke();
@@ -465,9 +465,9 @@ function drawMoveList(ctx, scene) {
     ['轻拳 · 重拳', 'J · K'],
     ['轻脚 · 重脚', 'U · I'],
     ['防御', '按住 远离对手的方向'],
-    ['必杀 A', 'L　（或 ↓↘→ + 攻击）'],
-    ['必杀 B', ';　（或 →↓↘ + 攻击）'],
-    ['超必杀（气满）', '空格　（或 ↓↘→↓↘→ + 攻击）'],
+    ['必杀 A', 'L'],
+    ['必杀 B', ';'],
+    ['超必杀（气满）', '空格'],
   ];
   let y = 162;
   for (const r of rows) {
@@ -487,13 +487,10 @@ function drawMoveList(ctx, scene) {
   }
 
   // 底部两行操作提示（和上面的列表留 18px 间距，别叠字）
-  drawText(ctx, '★ 必杀按 L / ; / 空格 直接出，不用搓招',
-    250, y + 14, 11, 'rgba(120,214,255,0.98)', 'left', '700');
-  drawText(ctx, '　↘ = 摇杆斜下；键盘上＝同时按住 下(S) + 前(D)，按这个顺序搓也能出',
-    250, y + 32, 11, 'rgba(120,214,255,0.9)', 'left', '500');
-  drawText(ctx, '朝向：按 A/D 立刻转向该侧（出招 / 格挡的瞬间自动转身面向对手）', 250, y + 50, 11, 'rgba(150,196,240,0.9)', 'left', '600');
-  drawText(ctx, '双击"朝对手"方向 = 冲刺　W 起跳：4 帧无敌 + 可越过对手 / 躲站桩拳', 250, y + 68, 11, 'rgba(150,196,240,0.9)', 'left', '600');
-  drawText(ctx, '游戏已暂停　·　Tab 继续　·　Esc 暂停菜单', 250, y + 86, 12, 'rgba(255,214,120,0.95)', 'left', '700');
+  drawText(ctx, '招式名右边是按键和判定特点（远程 / 对空 / 突进 / 超必杀）', 250, y + 14, 11, 'rgba(120,214,255,0.95)', 'left', '600');
+  drawText(ctx, '朝向：按 A/D 立刻转向该侧（出招 / 格挡的瞬间自动转身面向对手）', 250, y + 34, 11, 'rgba(150,196,240,0.9)', 'left', '600');
+  drawText(ctx, '双击"朝对手"方向 = 冲刺　W 起跳：4 帧无敌 + 可越过对手 / 躲站桩拳', 250, y + 54, 11, 'rgba(150,196,240,0.9)', 'left', '600');
+  drawText(ctx, '游戏已暂停　·　Tab 继续　·　Esc 暂停菜单', 250, y + 74, 12, 'rgba(255,214,120,0.95)', 'left', '700');
   ctx.restore();
 }
 
@@ -876,10 +873,9 @@ class Game {
     ctx.globalAlpha = 0.5 + 0.5 * Math.sin(this.totalT * 0.08);
     drawText(ctx, '按 J / 空格 开始', VIEW_W / 2, 372, 20, '#ffe680', 'center', '800');
     ctx.restore();
-    drawText(ctx, 'A/D 移动（按哪边就朝哪边）　W 跳　S 蹲　J K 拳　U I 脚　L ; 必杀　空格 超必杀', VIEW_W / 2, 506, 12, 'rgba(190,214,240,0.75)', 'center', '500');
-    drawText(ctx, 'B 战绩榜', VIEW_W / 2, 528, 12, 'rgba(255,214,120,0.75)', 'center', '600');
+    drawText(ctx, 'A/D 移动（按哪边就朝哪边）　W 跳　S 蹲　J K 拳　U I 脚　L ; 必杀　空格 超必杀', VIEW_W / 2, 512, 12, 'rgba(190,214,240,0.75)', 'center', '500');
 
-    if (this.showRecords) drawRecords(ctx, this);
+    if (this.showRecords) drawRecords(ctx, this);   // 入口已关（见 input.js 的 KEYMAP 注释），绘制逻辑留着备用
   }
 
   drawSelect(ctx) {

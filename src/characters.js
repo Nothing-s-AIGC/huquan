@@ -122,14 +122,14 @@ const CHAR_XIAOHUHU = {
   moves: null, // buildChar 里填
   specials: {
     sp1: mkMove('sp1', {
-      label: '霜牙', cmd: 'L　/　↓↘→ + 攻击',
+      label: '霜牙', cmd: 'L　远程冰弹',
       startup: 14, active: 1, recovery: 26,
       damage: 0, hitstop: 0, meterGain: 12,
       hitboxes: [], pose: 'cast', sfx: 'cast_ice',
       projectile: { speed: 430, damage: 82, life: 110, elem: 'ice' },
     }),
     sp2: mkMove('sp2', {
-      label: '冰晶升', cmd: ';　/　→↓↘ + 攻击',
+      label: '冰晶升', cmd: ';　对空升龙',
       startup: 5, active: 12, recovery: 30,
       damage: 112, hitstun: 26, blockstun: 14, hitstop: 10,
       hitboxes: [{ x: 18, y: -168, w: 66, h: 104 }],
@@ -137,7 +137,7 @@ const CHAR_XIAOHUHU = {
       meterGain: 14, fx: 'ice',
     }),
     sup: mkMove('sup', {
-      label: '绝对零度', cmd: '空格　/　↓↘→↓↘→ + 攻击（气满）',
+      label: '绝对零度', cmd: '空格　超必杀（气满）',
       startup: 16, active: 26, recovery: 30,
       damage: 42, hitstun: 24, blockstun: 16, hitstop: 6,
       hitboxes: [{ x: 16, y: -176, w: 236, h: 172 }],
@@ -179,7 +179,7 @@ const CHAR_GANGBAN = {
   },
   specials: {
     sp1: mkMove('sp1', {
-      label: '炎尾冲', cmd: 'L　/　↓↘→ + 攻击',
+      label: '炎尾冲', cmd: 'L　前冲突进',
       startup: 8, active: 14, recovery: 24,
       damage: 34, hitstun: 18, blockstun: 10, hitstop: 4,
       hitboxes: [{ x: 22, y: -112, w: 74, h: 82 }],
@@ -187,7 +187,7 @@ const CHAR_GANGBAN = {
       pose: 'dashAttack', sfx: 'cast_fire', meterGain: 12, fx: 'fire',
     }),
     sp2: mkMove('sp2', {
-      label: '升焰踢', cmd: ';　/　→↓↘ + 攻击',
+      label: '升焰踢', cmd: ';　对空升龙',
       startup: 6, active: 11, recovery: 28,
       damage: 102, hitstun: 24, blockstun: 14, hitstop: 10,
       hitboxes: [{ x: 16, y: -172, w: 66, h: 106 }],
@@ -195,7 +195,7 @@ const CHAR_GANGBAN = {
       meterGain: 14, fx: 'fire',
     }),
     sup: mkMove('sup', {
-      label: '焚天狐火', cmd: '空格　/　↓↘→↓↘→ + 攻击（气满）',
+      label: '焚天狐火', cmd: '空格　超必杀（气满）',
       startup: 10, active: 32, recovery: 30,
       damage: 32, hitstun: 22, blockstun: 14, hitstop: 5,
       hitboxes: [{ x: 18, y: -186, w: 158, h: 180 }],

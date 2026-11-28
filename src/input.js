@@ -13,7 +13,7 @@ const KEYMAP = {
   KeyJ: 'lp', KeyK: 'hp', KeyU: 'lk', KeyI: 'hk',
   KeyL: 'sp1', Semicolon: 'sp2', Space: 'sup',
   Enter: 'confirm', Escape: 'pause', Tab: 'help', KeyR: 'restart',
-  KeyB: 'records',
+  // KeyB: 'records',   // 战绩榜入口暂时关闭（标题页提示也一起去掉了）。要恢复：取消本行注释、把标题页那行提示加回来即可。
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
 };
 
