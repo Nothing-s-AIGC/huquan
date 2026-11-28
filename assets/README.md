@@ -4,12 +4,16 @@
 
 ## 出处
 
-角色设定与原始参考图来自小红书博主：
+两位角色的设定与原始参考图来自小红书博主，**分属两位不同的作者**：
 
-- **原作者**：（待补充：小红书昵称）
-- **原帖地址**：（待补充：帖子链接）
+| 角色 | 本项目内 id | 原作者 | 小红书主页 |
+|---|---|---|---|
+| 小狐狐 | `baishuang` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
+| 钢板 | `feitao` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
 
-立绘是在这套参考图的基础上，用绘画模型生成、再按格斗游戏的需求重绘成 8 个姿势位的，不是原作者的原始作品。角色名（小狐狐 / 钢板）是本项目起的，不代表原作者的设定。
+立绘是在这些参考图的基础上，用绘画模型生成、再按格斗游戏的需求重绘成 8 个姿势位的，不是原作者的原始作品。角色名（小狐狐 / 钢板）是本项目起的，不代表原作者的设定。
+
+如果你 fork 后继续使用这套素材，请把上面这张出处表一起保留。
 
 ## 权利状态
 
@@ -51,7 +55,14 @@ idle  punch  kick  jump  cast  hurt  block  win
 
 The 16 PNG files in this directory are the character artwork for *Kitsune Clash*.
 
-**Source** — the character design and reference art come from a Xiaohongshu (RED) creator. See the Acknowledgements section in the repository README for the credit and the link to the original post.
+**Source** — the character designs and reference art come from two Xiaohongshu (RED) creators, one per character:
+
+| Character | id in this repo | Original creator | Profile |
+|---|---|---|---|
+| 小狐狐 (Xiao Huhu) | `baishuang` | **弓张狐** | https://www.xiaohongshu.com/user/profile/678c953a000000000e02ed19 |
+| 钢板 (Gangban) | `feitao` | **P仔** | https://www.xiaohongshu.com/user/profile/668bc5e90000000003032e4e |
+
+If you fork this project and keep using the artwork, keep this credit table intact.
 
 **Rights** — this artwork is **not released under any open-source license**. Copyright remains with the original creator. The MIT license in the repository root covers the source code under `src/` only. The project author holds no right to sublicense this artwork, so **this repository grants you no permission to reuse it**; contact the original creator instead. The files are bundled solely so the demo renders out of the box.
 
