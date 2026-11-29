@@ -292,7 +292,10 @@ class FightScene {
     if (def.isInvuln() && !isProjectile) return;
 
     // 防御判定：下段破站防；中段(overhead)破蹲防
-    let blocked = def.canBlock();
+    // unblockable（铁头撞）：必中技不吃防御。这招的反制轴是**距离**，不是防御 ——
+    // 如果还能被挡，AI 有 60% 概率在防，玩家打满气按一发只看到 GUARD 和 24 点削血，
+    // 体感就是"又没打中"。必中 + 不可防 + 300px 外完全落空，才是可读、可反制的一条线。
+    let blocked = def.canBlock() && !move.unblockable;
     if (blocked && move.low && !def.crouching) blocked = false;
     if (blocked && move.overhead && def.crouching) blocked = false;
 
@@ -329,13 +332,20 @@ class FightScene {
       this.game.fx.floatText(def.x + rand(-10, 10), def.y - 178, String(res.dmg), elemColor, 18 + Math.round(power * 10));
       if (move.impact === 'iron') {
         // 铁头撞：单发命中，没有"后续几段"帮你维持打击感，所有反馈都得压在这一下。
-        // 走 else 分叉而不是在原基础上叠加 —— 它要比普通超必杀再重一档，
-        // 只多叠一点星火会显得"说是铁头，打起来像摸了一下"。
-        this.game.fx.burst(point.x, point.y, '#ffe6a0', 20, 1.5);
-        this.game.fx.burst(point.x, point.y, '#ffd24d', 12, 2.2);
-        this.game.fx.floatText(point.x, point.y - 54, '铛！', '#ffeaa0', 26);
-        this.game.flash(0.62, 9);
-        this.game.shake(15, 26);
+        // 旧版只有 burst + flash(0.62, 9) + shake(15, 26)，数值不小但读起来是
+        // "闪了一下、晃了一下"—— 因为缺了尺度层：震屏只表达"手上有力"，
+        // 表达不了"这一下有多大"。所以补了三件：镜头推近（尺度）、
+        // 三层大冲击环（占屏面积）、白剪影延长（受击者被"打白"了 11 帧）。
+        this.game.fx.superImpact(point.x, point.y, atk.facing, '#ffe6a0');
+        // "铛！"要挪开：它原来和伤害数字都在 point.y - 54 附近，两个数叠在一起，
+        // 玩家看到的是"200 铛"一团糊字。挪到命中点上方 100px，字号 24。
+        this.game.fx.floatText(point.x, point.y - 104, '铛！', '#ffeaa0', 24);
+        // 白闪 0.78 会让整屏白成一片、角色都看不见 —— 那不是"打击感"，是闪光弹。
+        // 0.32 / 6 帧刚好读到"这一下亮了"，还留得住画面（0.4 时天空已经被压成白色）。
+        this.game.flash(0.32, 6);
+        this.game.shake(24, 30);
+        this.game.zoomPunch(1.1, 16, point.x, point.y);
+        def.flash = Math.max(def.flash, 11);
         SFX.play('iron_hit');
       } else {
         SFX.play(power > 0.75 ? 'hit_heavy' : 'hit_light');
@@ -444,9 +454,26 @@ class FightScene {
   draw(ctx) {
     const g = this.game;
     ctx.save();
+    // 镜头推近：围绕焦点缩放。zoom 恒 ≥ 1，所以放大只会把画面边缘推出画布，
+    // 不会露出空白。缩放放在抖动之外——抖动是"画面在晃"，推近是"镜头在动"，
+    // 两者叠在一起会互相抵消，分开叠才有分量。
+    if (g.zoom !== 1) {
+      ctx.translate(g.zoomX, g.zoomY);
+      ctx.scale(g.zoom, g.zoom);
+      ctx.translate(-g.zoomX, -g.zoomY);
+    }
     ctx.translate(g.shakeX, g.shakeY);
 
     drawStage(ctx, g.totalT);
+
+    // 暗场压在舞台之上、角色之下：压的是环境，角色本身必须保持亮。
+    // 如果压在整个画面之上，读起来是"屏幕变暗/掉线"，而不是"放大招"。
+    if (g.dimA > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(4,8,18,' + clamp(g.dimA, 0, 0.72) + ')';
+      ctx.fillRect(-160, -160, VIEW_W + 320, VIEW_H + 320);
+      ctx.restore();
+    }
 
     for (const p of this.projectiles) p.draw(ctx);
 
@@ -651,6 +678,19 @@ class Game {
     this.flashA = 0;
     this.flashT = 0;
     this.slowmo = 0;
+    // 镜头推近（zoom punch）与暗场。
+    // 顿帧 + 震屏只能表达"手上有力"，表达不了"这一下有多大"；
+    // 镜头才是尺度的来源 —— 命中瞬间推近 8%，玩家的直觉是"画面被撞了一下"。
+    this.zoom = 1;
+    this.zoomT = 0;
+    this.zoomDur = 0;
+    this.zoomAmt = 1;
+    this.zoomX = VIEW_W / 2;
+    this.zoomY = 300;
+    this.dimA = 0;       // 暗场强度（0~1）
+    this.dimT = 0;
+    this.dimDur = 0;
+    this.dimPeak = 0;
     this.paused = false;
 
     this.scene = 'title';
@@ -694,11 +734,54 @@ class Game {
 
   flash(a, dur) { this.flashA = Math.max(this.flashA, a); this.flashT = Math.max(this.flashT, dur); this.flashMax = this.flashT; }
 
+  /** 镜头推近：把画面推到 amount 倍（1.05 = 放大 5%），然后弹回 1。
+   *  为什么顿帧＋震屏还不够：它们表达的是"手上有力"，表达不了"这一下有多大"。
+   *  尺度感只能靠镜头 —— 画面被推近 8%，玩家读到的就是"撞实了"。
+   *  注意 amount 是**目标倍数**（1.08），不是增量（0.08）；写成增量会让 1.08 变成 2 倍。 */
+  zoomPunch(amount, dur, fx, fy) {
+    const target = Math.max(1, amount || 1);
+    // 用 >= 而不是 >：起手那一下 zoom 还没退干净时命中，如果只比较 >，
+    // dur 会取两次的较大值（20），峰值就被摊薄到 1.06 —— 命中的推近反而比起手轻。
+    if (target >= this.zoomAmt || this.zoomT <= 0) {
+      this.zoomAmt = target;
+      this.zoomDur = dur;
+      this.zoomT = dur;
+      this.zoomX = fx === undefined ? VIEW_W / 2 : fx;
+      this.zoomY = fy === undefined ? 300 : fy;
+    }
+  }
+
+  /** 暗场：把画面压暗，让角色身上的气场/火花跳出来。
+   *  这是"大招"最廉价的信号 —— 视野一变暗，玩家立刻知道有事发生。 */
+  dim(a, dur) {
+    this.dimPeak = Math.max(this.dimPeak, a);
+    this.dimDur = Math.max(this.dimDur, dur);
+    this.dimT = Math.max(this.dimT, dur);
+    this.dimA = this.dimPeak;
+  }
+
   onSuperStart(f, m) {
-    this.flash(0.35, 8);
-    this.shake(4, 24);
-    this.slowmo = Math.max(this.slowmo, 12);
-    this.fx.burst(f.x, f.y - 70, f.def.palette.fx, 22, 1.1);
+    // 起手演出。旧版只有 flash(0.35, 8)：8 帧 = 133ms，亮度 35%，
+    // 投在本来就偏亮的舞台上基本看不见 —— 这就是"不明显"。
+    // 现在四层一起上：镜头推近（尺度）+ 暗场（聚焦）+ 强闪（爆发）+ 慢镜（重量）。
+    this.zoomPunch(1.06, 20, f.x + f.facing * 30, GROUND_Y - 150);
+    this.dim(0.62, 20);
+    this.flash(0.32, 4);
+    this.shake(7, 22);
+    this.slowmo = Math.max(this.slowmo, 20);
+    this.fx.superBurst(f.x + f.facing * 20, f.y - 96, f.def.palette.fx);
+    SFX.play('super_wind');
+    // 招式名字幕。这是最直白的"这是大招"信号，格斗游戏全靠它，
+    // 少这一条玩家再看到特效也只会觉得"这招特效挺花"，不会觉得"我放了大招"。
+    // 尺寸和时长都要克制：44 帧 + 44px 放画面中央会把角色和整个判定过程盖住 0.7 秒，
+    // 玩家只看到四个大字、看不见招。现在缩到 22 帧（刚好覆盖 17 帧蓄力）、
+    // 放在角色头顶上方的空档（y=170），命中的时候字幕已经退场。
+    if (this.fight) {
+      this.fight.banner = {
+        text: m.label, sub: '超 必 杀', t: 22, dur: 22, size: 30, subSize: 13,
+        y: 170, color: '#ffe680',
+      };
+    }
   }
 
   spawnProjectile(owner, move) {
@@ -748,11 +831,12 @@ class Game {
     requestAnimationFrame(this.loop);
   }
 
-  update() {
-    this.input.tick();
-    this.totalT++;
-
-    // 抖动衰减
+  /** 全局反馈（抖动 / 白闪 / 镜头 / 暗场 / 慢镜）的逐帧衰减。
+   *  单独抽成方法而不是内联在 update 里，是为了让抓帧脚本能复用同一份公式 ——
+   *  脚本要冻结 rAF 手动逐帧推进，如果它自己抄一遍衰减曲线，
+   *  改参数时两边就会不同步（上次就踩了：脚本按旧公式算，抓出来 zoom 放大到 1.98 倍）。 */
+  decayFeedback() {
+    // 抖动：平方衰减，尾巴收得快，不会拖成"画面在晃"
     if (this.shakeDur > 0) {
       this.shakeDur--;
       const k = this.shakeDur / (this.shakeTotal || 1);
@@ -767,8 +851,31 @@ class Game {
       this.flashA = this.flashA * (this.flashT / (this.flashMax || 1));
       if (this.flashT <= 0) this.flashA = 0;
     }
-    if (this.slowmo > 0) this.slowmo--;
 
+    // 镜头推近：幂次衰减而不是线性 —— 线性回落看着像"画面慢慢缩回去"，
+    // 1.5 次方是"撞完立刻弹开、尾巴拖一点"，更接近真实冲击的衰减形状。
+    if (this.zoomT > 0) {
+      this.zoomT--;
+      const k = this.zoomT / (this.zoomDur || 1);
+      this.zoom = 1 + (this.zoomAmt - 1) * Math.pow(k, 1.5);
+      if (this.zoomT <= 0) { this.zoom = 1; this.zoomAmt = 1; }
+    } else { this.zoom = 1; this.zoomAmt = 1; }
+
+    // 暗场：前 30% 迅速压下，之后缓慢褪去（大招的"聚焦"不能一闪就没）
+    if (this.dimT > 0) {
+      this.dimT--;
+      const k = this.dimT / (this.dimDur || 1);
+      this.dimA = this.dimPeak * (k > 0.7 ? (1 - k) / 0.3 : Math.pow(k / 0.7, 0.8));
+      if (this.dimT <= 0) { this.dimA = 0; this.dimPeak = 0; }
+    } else { this.dimA = 0; }
+
+    if (this.slowmo > 0) this.slowmo--;
+  }
+
+  update() {
+    this.input.tick();
+    this.totalT++;
+    this.decayFeedback();
     const I = this.input;
 
     switch (this.scene) {

@@ -7,6 +7,15 @@
 
 const SPRITE_BASE = 'assets/sprites/';
 
+// 素材重做之后，浏览器会拿着缓存里的旧 PNG 继续画 —— 图上明明换了、页面里还是老样子，
+// 而且看不出任何报错，最容易误判成"没替换进去"。给图片 URL 挂一个版本号破缓存。
+// 只在 http/https 下挂：file:// 协议下带 query 会被当成文件名的一部分直接 404，
+// 而双击 index.html 离线玩是这个项目的正门，不能为了缓存把它搞坏。
+// 用 typeof 兜一层：单元测试在 node 的 vm 沙箱里跑这个文件，那里没有 location。
+const SPRITE_VER = '20261129b';
+const SPRITE_URL_VER = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol))
+  ? '?v=' + SPRITE_VER : '';
+
 class SpriteBank {
   constructor(id, data) {
     this.id = id;
@@ -25,7 +34,7 @@ class SpriteBank {
         this.loaded++;
       };
       img.onerror = () => { this.failed = true; this.loaded++; };
-      img.src = SPRITE_BASE + id + '/' + p.file;
+      img.src = SPRITE_BASE + id + '/' + p.file + SPRITE_URL_VER;
       this.poses[name] = { img: img, w: p.w, h: p.h, ax: p.ax };
     }
   }
@@ -62,7 +71,7 @@ function spritePoseFor(f) {
       case 'dp': case 'dpKick': return 'kick';
       case 'cast': case 'superCast': return 'cast';
       case 'dashAttack': case 'superDash': return 'punch';
-      case 'headbutt': return 'headbutt';
+      case 'headbutt': return dashRunFrameFor(f) || 'headbutt';
       default: return 'punch';
     }
   }
@@ -167,13 +176,42 @@ function walkFrameFor(f) {
   return WALK_FRAMES[i];
 }
 
+/* ---------- 冲刺招的跑动帧 ----------
+   为什么需要这个：铁头撞的素材是一张"低头顶出去"的静态图，它读得出"顶"，读不出"跑"。
+   玩家按了超必杀，看到的是一个人**定格着平移**过去，像被传送带推着走 —— 这是 2D 格斗里
+   最廉价的那种突进感。三帧走路素材躺在那儿不用，纯属浪费。
+
+   所以冲刺窗口 [vxFrom, vxTo] 里切到 walk1/2/3 循环，撞上（dashStopped）或冲完立刻
+   切回 headbutt 定格 —— 于是整段读起来是"跑过去 → 顶住"，而不是"顶着一张图滑过去"。
+
+   换帧节奏 3 帧/张：820px/s 走 170px 一步 ≈ 12.4 帧/步，一步三张图 → 每张约 4.1 帧。
+   按 4 帧换的话 15 帧冲刺只够换 3 次（刚过一个循环），腿看着是"抖了一下"；
+   按 3 帧换能换 5 次，才是连续的跑步感。 */
+const DASH_RUN_FRAME_TICKS = 3;
+
+function dashRunFrameFor(f) {
+  const m = f.move;
+  if (!m || m.vxFrom === undefined) return null;
+  if (f.dashStopped) return null;            // 已经顶住对手了，定格的低头帧才对
+  if (f.moveFrame < m.vxFrom) return null;   // 还没起跑
+  const end = m.vxTo === undefined ? m.vxFrom + 12 : m.vxTo;
+  if (f.moveFrame > end) return null;        // 冲完了，回到 headbutt 收招
+  const t = Math.floor((f.moveFrame - m.vxFrom) / DASH_RUN_FRAME_TICKS);
+  return WALK_FRAMES[t % WALK_FRAMES.length];
+}
+
 function walkCycle(f) {
-  if (f.state !== 'walk') return null;
+  // 冲刺招的跑动帧也要吃这套起伏，否则腿在动、身体却像一块板 —— 那比不动还怪。
+  // 冲刺段没有 walkPhase（那是走路物理累加的），用 moveFrame 换算成同样的"步"单位。
+  const dashRun = !!dashRunFrameFor(f);
+  if (f.state !== 'walk' && !dashRun) return null;
   const spd = Math.abs(f.vx);
-  if (spd < 24) return null;
-  const running = !!f.running;
+  if (!dashRun && spd < 24) return null;
+  const running = dashRun ? true : !!f.running;   // 冲刺按跑步档，起伏更大
   const stride = running ? RUN_STRIDE : WALK_STRIDE;
-  const steps = (f.walkPhase || 0) / stride;
+  const steps = dashRun
+    ? (f.moveFrame - f.move.vxFrom) / (DASH_RUN_FRAME_TICKS * WALK_FRAMES.length)
+    : (f.walkPhase || 0) / stride;
   const s = Math.sin(steps * Math.PI);       // 每步一个正负循环
   const a = Math.abs(s);                     // 0=落地(两腿分开), 1=过渡(腿并拢最高)
   // 有了真帧之后 squash/stretch 砍到原来的大约一半。三帧本身已经带着腿部屈伸，
@@ -236,12 +274,38 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
   let leanX = f.facing * (5 + (casting ? 8 * castT : 0));
 
   // 铁头撞：素材本身只是"弯腰低头"，静态图里读不出"正在往前顶"—— 那个势头得靠
-  // 位移和角度补。蓄力 22 帧里整个人往后坐（顺便当读招信号），出招那 4 帧
-  // 把重心整块压出去。只描一张图的话，看起来会是"站着低头"而不是"冲出去撞"。
+  // 位移和角度补。
+  // 后坐蓄力版把这一段的读法拆成三拍（和 fighter.js 的 backVx 一一对应）：
+  //   后坐 hbBack：整个人往后仰 + 蹲低，重心越压越低（"把力量攒起来"）
+  //   急停 hbHold：从后仰**翻转**到前压 —— 这一次折刀是全套最有劲的一帧，
+  //               因为它把"攒"直接变成了"要放"
+  //   爆发 hbGo  ：冲刺段继续前压，跑动中还额外压 5°
+  // 三个系数都靠 moveFrame 算，不新增状态，抓帧脚本能逐帧复现。
   const headbutt = !!(f.state === 'attack' && f.move && f.move.pose === 'headbutt');
+  const hbm = headbutt ? f.move : null;
+  const backSpan = hbm && hbm.backVx !== undefined ? Math.max(1, hbm.backTo - hbm.backFrom) : 1;
+  const holdSpan = hbm && hbm.backVx !== undefined ? Math.max(1, hbm.vxFrom - hbm.backTo) : 1;
+  const hbBack = hbm && hbm.backVx !== undefined
+    ? clamp((f.moveFrame - hbm.backFrom) / backSpan, 0, 1) : 0;
+  const hbHold = hbm && hbm.backVx !== undefined
+    ? clamp((f.moveFrame - hbm.backTo) / holdSpan, 0, 1) : 0;
   const hbWind = headbutt ? clamp(f.moveFrame / Math.max(1, f.move.startup || 1), 0, 1) : 0;
   const hbGo = headbutt ? clamp((f.moveFrame - f.move.startup) / 4, 0, 1) : 0;
-  if (headbutt) leanX += f.facing * (-14 * hbWind + 22 * hbGo);
+  // 冲刺跑动段：这一段换成了 walk 帧（真跑动），但跑姿素材是"直立跑"，
+  // 不额外压身的话读起来只是"跑过去撞"，不是"低着头冲撞"。
+  // 角度给小 —— 跑动帧的脚是画在图里的，整张图转多了会像要扑倒。
+  const hbRunOn = headbutt && !f.dashStopped && f.move.vxFrom !== undefined
+    && f.moveFrame >= f.move.vxFrom
+    && f.moveFrame <= (f.move.vxTo === undefined ? 1e9 : f.move.vxTo);
+  if (headbutt) {
+    if (hbm.backVx !== undefined) {
+      // 后坐往后、急停往前，两个相位之间是硬切换（不做平滑）——
+      // 平滑会把"折刀"糊成"慢慢转身"，那股劲就没了。
+      leanX += f.facing * (-11 * hbBack + 13 * hbHold + (hbRunOn ? 9 : 0));
+    } else {
+      leanX += f.facing * (-14 * hbWind + 22 * hbGo + (hbRunOn ? 9 : 0));
+    }
+  }
 
   // 影子
   if (!f.noShadow) {
@@ -304,10 +368,26 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
   }
 
   // 铁头撞：绕脚底旋转。素材的弯腰角在 Q 版大头上只到"半低头"，再压 9° 才是
-  // "头顶朝前"的读法；蓄力期反向仰 3°（起跑前的后坐）。
+  // "头顶朝前"的读法。
+  // 后坐段反向仰 6°（越攒越仰），急停段翻回前压 4°，冲刺跑动段再压 5°。
+  // 仰 → 折 → 压 这条曲线比单一方向的"渐压"更能读出"憋了一下"。
   if (headbutt) {
-    rot += -0.06 * hbWind + 0.20 * hbGo;
-    sy *= 1 + 0.05 * hbGo - 0.02 * hbWind;
+    if (hbm.backVx !== undefined) {
+      // 蹬地瞬间的拉伸：起跑后第 1 帧到顶，3 帧内收回。三角形而不是平台，
+      // 因为"被压扁 → 弹长 → 回正"这三帧本身就是打击感的一部分。
+      // 方向是**横向**拉长（冲刺方向），不是纵向拔高 —— 数值抄了纵的就变成"跳了一下"。
+      const hbStretch = Math.max(0, 1 - Math.abs(f.moveFrame - hbm.vxFrom - 1) / 3);
+      // 蹬地那 3 帧额外前压 7°：跑姿素材是直立的，不加这一道，起跑瞬间只是"变快了"，
+      // 不是"被自己蹬出去的"。和 hbGo（判定前的前压）分开，是因为 hbGo 要等到
+      // startup 才生效，而"冲出去"的观感必须落在起跑那一帧。
+      rot += -0.105 * hbBack + 0.075 * hbHold + 0.20 * hbGo
+        + (hbRunOn ? 0.085 : 0) + 0.12 * hbStretch;
+      sy *= 1 - 0.045 * hbBack - 0.075 * hbHold + 0.05 * hbGo - 0.055 * hbStretch;
+      sx *= 1 + 0.035 * hbBack - 0.05 * hbHold + 0.065 * hbStretch;
+    } else {
+      rot += -0.06 * hbWind + 0.20 * hbGo + (hbRunOn ? 0.085 : 0);
+      sy *= 1 + 0.05 * hbGo - 0.02 * hbWind;
+    }
   }
 
   // 走路 / 跑步：弹跳步叠加到已有变形上

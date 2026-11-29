@@ -55,6 +55,14 @@ class Fighter {
     // 冲刺类招（铁头撞）撞到人之后要立刻被"顶住"。不然判定框宽 115 + 冲刺 137，
     // 人会从对手身上穿过去，画面读起来不是"撞飞"而是"穿模"。
     this.dashStopped = false;
+    // 必中锁定：带 catchRange 的招（铁头撞）在起跑那一帧把对手记下来，
+    // 之后冲刺不再"冲过头"，而是追到对手身前刹车 —— 这是"100% 命中"的实现方式。
+    // 用锁定而不是"每帧重新判距离"，是因为中途改主意会让刹车点抖动，人会一顿一顿地蹭。
+    this.lockTarget = null;
+    // 出招那一帧的位置。带后撤蓄力（backVx）的招要用它当必中距离的参照点：
+    // 后撤是自己造成的位移，不该算进"够不够近"里，否则必中区会被自己的后坐吃掉。
+    this.moveStartX = 0;
+    this.moveStartOppX = 0;
     this.winT = 0;
 
     // 跑步：双击前触发，按住方向维持
@@ -100,6 +108,8 @@ class Fighter {
     this.tapDir = 0; this.runDir = 0;
     this.lastDirX = 0; this.walkPhase = 0;
     this.faceLockT = 0; this.turnT = 0; this.jumpG = 0;
+    this.lockTarget = null;
+    this.dashStopped = false;
   }
 
   get opponent() { return this.game.other(this); }
@@ -183,11 +193,20 @@ class Fighter {
     // 收招(attack)阶段照常衰减，这样连段取消仍然只有短暂窗口。
     const hardLocked = this.hitstop > 0 || this.state === 'hitstun' || this.state === 'blockstun'
       || this.state === 'knockdown' || this.state === 'getup' || this.state === 'ko';
+    // 超必杀不吃长缓冲：别的键留 10 帧（167ms）保证连段手感，但空格只留 3 帧。
+    // 原因是它烧 100 气、一回合最多两三次，属于重决策。如果按 10 帧缓冲，
+    // 玩家在硬直里随手按一下空格，半秒后硬直结束会自动冲出大招 —— 那时他早就忘了
+    // 自己按过，画面上是"我没按啊怎么放了"，又是一个"触发很奇怪"。
     for (const k in this.buf) {
-      if (p && p[k]) this.buf[k] = PRESS_BUFFER;
+      if (p && p[k]) this.buf[k] = k === 'sup' ? SUP_BUFFER : PRESS_BUFFER;
       else if (this.buf[k] > 0 && !hardLocked) this.buf[k]--;
     }
-    if (p && p.sup && this.meter < this.maxMeter && this.denied <= 0) this.denied = 30;
+    // 气不足时按键不算白按：给一次明确的否认反馈（HUD 抖动 + 音效），
+    // 否则玩家分不清"键没收到"和"条件不够"。
+    if (p && p.sup && this.meter < this.maxMeter && this.denied <= 0) {
+      this.denied = 48;
+      SFX.play('deny');
+    }
     if (this.denied > 0) this.denied--;
   }
 
@@ -350,7 +369,12 @@ class Fighter {
     const anyAtk = P.lp || P.hp || P.lk || P.hk;
     const mv = this.def.moves;
 
-    if ((P.sup || (M.qcf2 && anyAtk)) && this.meter >= 100) return mv.sup;
+    // 超必杀只认空格这一个显式按键，**不接受搓招触发**。
+    // 以前的写法是 `P.sup || (M.qcf2 && anyAtk)`，问题在于：玩家想搓 ↓↘→ 放普通必杀，
+    // 手速或节奏稍慢就会匹配成 ↓↘→↓↘→，于是一发普通必杀的输入直接把 100 气烧光 ——
+    // 这就是"触发很奇怪"的来源，玩家根本不知道自己什么时候按了超必杀。
+    // 现在搓多了只降级成普通必杀（见 MotionBuffer.poll），想放超必杀必须明确按空格。
+    if (P.sup && this.meter >= this.maxMeter) return mv.sup;
     if (P.sp2 || (M.dp && anyAtk)) return mv.sp2;
     if (P.sp1 || (M.qcf && anyAtk)) return mv.sp1;
 
@@ -392,6 +416,9 @@ class Fighter {
     this.chainCount = keepChain ? prevChain + 1 : 0;
     this.crouching = !!m.crouch;
     this.dashStopped = false;   // 新一招重新允许冲刺（命中刹停只对当次有效）
+    this.lockTarget = null;     // 必中锁定只对当次有效，不能带到下一招
+    this.moveStartX = this.x;   // 后撤蓄力的距离参照点（见 updateAttack 的 catchRange）
+    this.moveStartOppX = this.opponent ? this.opponent.x : this.x;
     this.clearBuf();     // 缓冲区的按键已被这次出招消费掉
 
     // 起手初速。带 vxFrom 的招（蓄力后爆发，如铁头撞）起手要站住不动，
@@ -415,15 +442,102 @@ class Fighter {
     // 冲刺窗口：vxFrom / vxTo 都在的招只在 [vxFrom, vxTo] 这段里维持冲刺速度，
     // 其余帧按摩擦减速。给"蓄力 → 爆发 → 滑停"这种节奏用，普通招没这两个字段，
     // dashOn 恒为 true，行为和原来一模一样。
+    // 锁定了对手就无视 vxTo 一直冲：对手在 300px 内全力后撤时，
+    // 只按固定 16 帧冲到底会被他跑出判定（820 vs 282，算下来差 20~30px），
+    // 那样"必中区"里就有一条缝 —— 必中技最忌讳的就是"大部分时候中"。
+    const chasing = !!this.lockTarget;
     const dashOn = (m.vxFrom === undefined
-      || (this.moveFrame >= m.vxFrom && this.moveFrame <= (m.vxTo === undefined ? 1e9 : m.vxTo)))
+      || (this.moveFrame >= m.vxFrom
+        && (chasing || this.moveFrame <= (m.vxTo === undefined ? 1e9 : m.vxTo))))
       && !this.dashStopped;   // 撞到人就被顶住，不再往前穿
     if (m.vxHold && dashOn) this.vx = m.vx * this.facing;
     else if (this.grounded) this.vx *= 0.84;
 
+    /* ---- 后坐蓄力（backVx）：爆发前的反向一拍 ----
+       为什么爆发前要先往后动：这是"预备动作"（anticipation），动画十二原则里最影响
+       力量感的一条。正向速度直接拉到 820，画面上只是"这个人突然变快了"；先退后冲，
+       才有"把力量攒起来再甩出去"的读法。
+       衰减用 0.80 而不是恒定速度：恒定速度读起来是"被什么东西拖走"，打滑衰减才是
+       "脚底扒不住雪地"——这正是钢板这种重装角色该有的样子。 */
+    const backing = m.backVx !== undefined
+      && this.moveFrame >= m.backFrom && this.moveFrame <= m.backTo;
+    if (backing) {
+      // 速度按帧号**算出来**而不是逐帧乘衰减：上面那行 `vx *= 0.84`（地面摩擦）
+      // 已经先跑了一次，再叠一道 0.80 就变成每帧 0.672 —— 后退距离会从 57px 掉到 35px，
+      // 肉眼几乎看不出来。用 pow 直接定值，物理参数怎么改都不会串。
+      this.vx = -m.backVx * this.facing * Math.pow(0.80, this.moveFrame - m.backFrom);
+      if (this.moveFrame === m.backFrom) {
+        if (this.game && this.game.fx) {
+          this.game.fx.dust(this.x + this.facing * 12, this.y, 6, '#dfe8f5');
+        }
+      } else if (this.moveFrame % 3 === 0 && this.game && this.game.fx) {
+        // 后撤全程脚底在蹭：每 3 帧一小撮。只在起点撒一次的话，
+        // 中间 8 帧是"人自己飘着退"，一眼假。
+        this.game.fx.dust(this.x - this.facing * 6, this.y, 2, '#dfe8f5');
+      }
+    } else if (m.backVx !== undefined && this.moveFrame === m.backTo + 1) {
+      // 急停：vx 硬归零，不留惯性。顿点这几帧的"静止"是整套动作的支点 ——
+      // 一直顺着滑下去就变成后跳了，会被读成逃跑而不是蓄力。
+      // 刹车那一帧在脚下炸一撮雪：光"停住"还不够，得让人看出是被自己踩住的。
+      this.vx = 0;
+      if (this.game && this.game.fx) this.game.fx.dust(this.x - this.facing * 10, this.y, 7, '#e8f1ff');
+    }
+
+    // 爆发帧：后坐 → 急停 → 冲，最后一拍必须有反馈。
+    // 少了这一下，三个动作会连成一坨"后退然后滑走"，读不出"蹬地弹出去"。
+    // 镜头在这一帧再推一次（1.09 > 起手的 1.06）：起手推近是"这事大了"，
+    // 蹬地推近是"他来了"—— 两次推近落在同一段动画的两端，尺度感是叠出来的。
+    if (m.backVx !== undefined && this.moveFrame === m.vxFrom && this.game) {
+      this.game.shake(8, 14);
+      if (this.game.zoomPunch) {
+        this.game.zoomPunch(m.burstZoom || 1.09, 12, this.x + this.facing * 48, GROUND_Y - 130);
+      }
+      if (this.game.fx) this.game.fx.dust(this.x - this.facing * 16, this.y, 9, '#eaf2ff');
+      SFX.play('swing');
+    }
+
+    /* ---- 必中区（catchRange）：100% 命中是这么来的，不是靠把判定框画大 ----
+       1) 起跑那一帧判一次距离，在范围内就锁定对手 —— 注意判的时机仍是起跑帧，
+          不是按下的那一帧：这 14 帧里对手还能打断你，读招窗口没被吃掉。
+          但**距离用"按下那一刻"的双方位置算**（moveStartX / moveStartOppX）。
+          为什么不能用当前位置：后撤蓄力会自己退开 57px，用当前位置判，必中区就被
+          自己的后坐悄悄缩成 243px —— 玩家会说"我明明够近却没中"，这正是要避免的。
+          对手在蓄力期后退的距离同理不计，代价是这 14 帧从"跑掉窗口"变成"惩罚窗口"：
+          想破解只能在起手时打中他（正面收益），靠走出去躲不掉（负面收益没有了）。
+          对一个 200 伤、不可防御、冷却 100 气的超必杀，这样定反而更好读 ——
+          玩家学得会"够近就按"，学不会"他退了 40px 所以我空了"。
+       2) 锁定之后，冲到他身前 58px 就刹车，不再往前冲过头。
+          只刹不回拉：已经贴过头的距离把角色往回拽，画面会"跳"一下。
+          58 这个数字不是随手写的：判定框前缘从 x+19 到 x+113，
+          停在对手前 58px 时判定框横跨对面中心两侧，怎么都不会漏。 */
+    if (m.catchRange && this.moveFrame === m.vxFrom) {
+      const opp = this.opponent;
+      if (opp && !opp.dead) {
+        const refX = m.backVx !== undefined ? this.moveStartX : this.x;
+        const refOppX = m.backVx !== undefined ? this.moveStartOppX : opp.x;
+        const gap = (refOppX - refX) * this.facing;
+        if (gap > -20 && gap <= m.catchRange) this.lockTarget = opp;
+      }
+    }
+    if (this.lockTarget && !this.dashStopped && this.moveFrame >= m.startup) {
+      const stop = this.lockTarget.x - this.facing * 58;
+      if ((this.facing > 0 && this.x >= stop) || (this.facing < 0 && this.x <= stop)) {
+        this.dashStopped = true;
+        this.vx = 0;
+      }
+    }
+
     // 投射物生成
     if (m.projectile && this.moveFrame === m.startup) {
       this.game.spawnProjectile(this, m);
+    }
+
+    // 蓄力段持续聚气：每 3 帧一点，从身体四周往中心收。
+    // 铁头撞的蓄力有 17 帧（283ms），这段时间如果画面上只有一个蹲着的静态图，
+    // 玩家读到的不是"在憋大招"，而是"卡住了 / 掉帧了"。
+    if (m.pose === 'headbutt' && this.moveFrame < m.startup
+      && this.moveFrame % 3 === 0 && this.game && this.game.fx) {
+      this.game.fx.chargeWisp(this.x + this.facing * 8, this.y - 96, this.def.palette.fx);
     }
 
     // 连段取消判定（命中后可接更重的招 / 必杀）
@@ -445,6 +559,7 @@ class Fighter {
   endMove() {
     this.move = null;
     this.moveFrame = 0;
+    this.lockTarget = null;      // 锁定只服务于当次必中技，收招必须解掉
     this.crouching = false;
     this.state = this.grounded ? 'idle' : 'air';
     this.stateT = 0;
@@ -502,6 +617,16 @@ class Fighter {
       const gv = this.jumpG > 0 ? this.jumpG : this.def.stats.gravity;
       this.vy += gv / 60;
       this.y += this.vy / 60;
+
+      // 击飞拖尾：横向速度大的浮空受击才留残影。
+      // 阈值 380 卡在"重击击飞"和"普攻顶退"之间 —— 普通击退不该拖尾，
+      // 拖了会让画面变脏；但撞飞（660）必须拖，不拖的话对手就是"瞬移过去"，
+      // 玩家读不到"飞出去了多远"，那一下的分量就散了。
+      if (this.state === 'hitstun' && Math.abs(this.vx) > 380 && this.animT % 2 === 0
+        && this.game && this.game.fx) {
+        this.game.fx.trail(this.x, this.y - 90, null, this.def.palette.fx);
+      }
+
       if (this.y >= GROUND_Y) {
         this.y = GROUND_Y;
         const impact = this.vy;

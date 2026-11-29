@@ -88,9 +88,14 @@ class AIController {
       return out;
     }
 
-    // 3) 超必杀：气满 + 中近距离。铁头撞改成单发突进后，判定要往中距离放：
-    //    蓄力 22 帧站住不动、之后才冲，靠得太近反而会冲过头撞空。
-    if (me.meter >= 100 && dist < 170 && opp.grounded && r < this.cfg.superChance) {
+    // 3) 超必杀：气满 + 中近距离。
+    //    有 catchRange 的（铁头撞 = 命令投型）按必中区取距离，且不再要求对手站在地上
+    //    —— 判定框已经高过跳跃。没 catchRange 的（小狐狐 6 段冻结）沿用原来的 170px + 地面。
+    //    留 40px 余量：锁定是在"起跑那一帧"才判的，AI 从决定到起跑还会走 1~3 帧。
+    const supMv = me.def.moves.sup;
+    const catchR = supMv && supMv.catchRange;
+    const supRange = catchR ? catchR - 40 : 170;
+    if (me.meter >= 100 && dist < supRange && (catchR ? true : opp.grounded) && r < this.cfg.superChance) {
       P.sup = true;
       this.moveDir = toward;
       return out;

@@ -57,9 +57,20 @@ function drawHUD(ctx, scene) {
   // ---- 输入回显 + 提示 ----
   drawInputEcho(ctx, scene);
   if (f1.denied > 0) {
+    // 气不足：旧版是屏幕最底部 20px 的"气不足"三个字，位置太偏、字太小，
+    // 玩家按了空格看不到反馈会以为"键没收到"，于是反复按 —— 这就是"触发很奇怪"。
+    // 现在放到画面中下、放大到 26px、用拒绝感的红橙，再加一个短促的左右抖动。
     ctx.save();
-    ctx.globalAlpha = clamp(f1.denied / 20, 0, 1);
-    drawTextOutline(ctx, '气不足', VIEW_W / 2, VIEW_H - 46, 20, '#ffd24d', 'rgba(8,14,26,0.9)', 4, 'center', '800');
+    const k = f1.denied / 48;
+    const shakeX = Math.sin(f1.denied * 1.9) * 5 * Math.min(1, k * 2);
+    ctx.globalAlpha = clamp(k * 1.8, 0, 1);
+    drawTextOutline(ctx, '气 不 足', VIEW_W / 2 + shakeX, VIEW_H - 158, 24,
+      '#ff8f72', 'rgba(24,8,10,0.92)', 5, 'center', '900');
+    // 副标题要在主标题下方留够行高：24px 的字基线到下一行基线至少 28px，
+    // 差 24 会直接糊在一起（第一版就是这样，"气不足"和说明文字叠成一团橙点）。
+    ctx.globalAlpha = clamp(k * 1.2, 0, 0.9);
+    drawText(ctx, '气条打到 MAX 才能放超必杀', VIEW_W / 2, VIEW_H - 128, 13,
+      'rgba(255,206,180,0.95)', 'center', '600');
     ctx.restore();
   }
 
@@ -69,13 +80,17 @@ function drawHUD(ctx, scene) {
     const k = 1 - b.t / b.dur;
     const scale = b.t > b.dur - 10 ? 1 + (b.t - (b.dur - 10)) * 0.06 : 1;
     ctx.save();
-    ctx.translate(VIEW_W / 2, 232);
+    // y 可覆盖：ROUND / FIGHT / K.O. 这类阶段提示放画面中央（挡住也没关系，
+    // 那时候本来就没人在打）。但超必杀的名字是**打斗中**出现的，
+    // 放 232 正好压在角色头上，读招式名的同时看不见招 —— 所以它单独往下挪。
+    ctx.translate(VIEW_W / 2, b.y === undefined ? 232 : b.y);
     ctx.scale(scale, scale);
     const a = b.t < 16 ? b.t / 16 : 1;
     ctx.globalAlpha = a;
     drawTextOutline(ctx, b.text, 0, 0, b.size || 62, b.color || '#ffffff', 'rgba(6,12,24,0.92)', 10, 'center', '900');
     if (b.sub) {
-      drawTextOutline(ctx, b.sub, 0, 52, 20, 'rgba(226,240,255,0.92)', 'rgba(6,12,24,0.85)', 5, 'center', '700');
+      drawTextOutline(ctx, b.sub, 0, (b.size || 62) * 0.72, b.subSize || 20,
+        'rgba(226,240,255,0.92)', 'rgba(6,12,24,0.85)', 5, 'center', '700');
     }
     ctx.restore();
     void k;
@@ -174,11 +189,25 @@ function drawMeter(ctx, f, x, y, w, h, rightAlign) {
   }
   ctx.restore();
 
-  // MAX 标签
+  // MAX 标签 + 按键提示。
+  // 光有 MAX 不够：玩家看到 MAX 也不知道下一步该干什么（这个项目的操作提示
+  // 只在招式表里，而战斗中是看不到的）。只在玩家侧（index 0）提示按键，
+  // 电脑侧不写 —— 那会让画面像教程而不是对战。
   if (full) {
     ctx.save();
-    ctx.globalAlpha = 0.7 + 0.3 * Math.sin(performance.now() * 0.01);
+    const pulse = 0.7 + 0.3 * Math.sin(performance.now() * 0.01);
+    ctx.globalAlpha = pulse;
     drawText(ctx, 'MAX', rightAlign ? x - 12 : x + w + 12, y + h / 2 + 1, 11, '#ffe680', 'center', '900');
+    if (f.index === 0) {
+      ctx.globalAlpha = pulse * 0.9;
+      const kk = 0.85 + 0.15 * Math.sin(performance.now() * 0.012);
+      ctx.save();
+      // 50 而不是 44：MAX 居中在 298、宽约 26，"SPACE" 居中在 330 就会和它贴边。
+      ctx.translate(x + w + 50, y + h / 2 + 1);
+      ctx.scale(kk, kk);
+      drawText(ctx, 'SPACE', 0, 0, 10, '#fff3b8', 'center', '900');
+      ctx.restore();
+    }
     ctx.restore();
   }
 }

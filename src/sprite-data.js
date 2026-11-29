@@ -155,9 +155,13 @@ const SPRITE_MANIFEST = {
       },
       "headbutt": {
         "file": "headbutt.png",
-        "w": 346,
+        "w": 314,
         "h": 438,
-        "ax": 167.7
+        "ax": 167.7,
+        "bodyW": 280,
+        "bodyH": 355,
+        "bodyTop": 76,
+        "footY": 431
       }
     }
   }

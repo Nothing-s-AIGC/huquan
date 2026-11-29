@@ -123,8 +123,13 @@ class MotionBuffer {
     else if (this.dpT > 0) this.dpT--;
     // 超必杀指令已经覆盖了普通必杀：qcf2 有效期间不再同时报 qcf，
     // 否则 pickMove 的优先级判断会被两个同时为真的指令搅乱。
+    //
+    // 但超必杀本身不再吃搓招（见 fighter.pickMove）—— 只认空格。
+    // 所以这里把 qcf2 也当成 qcf 报出去：玩家想搓 ↓↘→ 结果手快了搓成 ↓↘→↓↘→，
+    // 降级成普通必杀，而不是把 100 气烧光。指令本身仍然被识别（qcf2 标记保留），
+    // 只是不再有"越级"的效果。
     const qcf2 = this.qcf2T > 0;
-    return { qcf: this.qcfT > 0 && !qcf2, dp: this.dpT > 0, qcf2: qcf2 };
+    return { qcf: this.qcfT > 0 || qcf2, dp: this.dpT > 0, qcf2: qcf2 };
   }
 
   reset() { this.hist.length = 0; this.qcfT = this.dpT = this.qcf2T = 0; }
