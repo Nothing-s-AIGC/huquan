@@ -12,18 +12,24 @@
   </div>
   <div id="hint">A / D 移动（按哪边就朝哪边，双击朝对手冲刺）　W 跳（可躲站桩拳）　S 蹲　J 轻拳　K 重拳　U 轻脚　I 重脚　L / ; 必杀　空格 超必杀　Tab 招式表（暂停）　F1 判定框　Esc 暂停</div>
 
-  <script src="src/util.js"></script>
-  <script src="src/records.js"></script>
-  <script src="src/audio.js"></script>
-  <script src="src/input.js"></script>
-  <script src="src/characters.js"></script>
-  <script src="src/sprite-data.js"></script>
-  <script src="src/sprites.js"></script>
-  <script src="src/effects.js"></script>
-  <script src="src/render.js"></script>
-  <script src="src/fighter.js"></script>
-  <script src="src/ai.js"></script>
-  <script src="src/hud.js"></script>
-  <script src="src/game.js"></script>
+  <script>
+  /* 资源版本号 —— 改任何 src/*.js 或素材后把这里 +1（素材那侧还要同步改
+     sprites.js 的 SPRITE_VER，那是给图片 URL 用的，这里是给 js 用的）。
+     为什么不用静态的 <script src="src/x.js?v=">：本项目支持双击 index.html
+     直接玩，而 file:// 下带 query 的 <script> 在 Chrome 会 404。所以这里在
+     运行时判断协议 —— http/https 才挂 ?v=，file:// 保持裸路径。
+     为什么用 document.write 而不是 appendChild：这 13 个文件有严格的装载
+     顺序（util 提供常量、game 依赖前面所有类），appendChild 默认 async 会乱序；
+     document.write 在解析期间插入是同步的，顺序和写死标签完全一致。 */
+  (function () {
+    var V = '20261129c';
+    var Q = /^https?:$/.test(location.protocol) ? '?v=' + V : '';
+    var FILES = ['util', 'records', 'audio', 'input', 'characters', 'sprite-data',
+                 'sprites', 'effects', 'render', 'fighter', 'ai', 'hud', 'game'];
+    for (var i = 0; i < FILES.length; i++) {
+      document.write('<script src="src/' + FILES[i] + '.js' + Q + '"><\/script>');
+    }
+  })();
+  </script>
 </body>
 </html>

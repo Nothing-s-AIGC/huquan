@@ -12,7 +12,7 @@ const SPRITE_BASE = 'assets/sprites/';
 // 只在 http/https 下挂：file:// 协议下带 query 会被当成文件名的一部分直接 404，
 // 而双击 index.html 离线玩是这个项目的正门，不能为了缓存把它搞坏。
 // 用 typeof 兜一层：单元测试在 node 的 vm 沙箱里跑这个文件，那里没有 location。
-const SPRITE_VER = '20261129b';
+const SPRITE_VER = '20261129c';
 const SPRITE_URL_VER = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol))
   ? '?v=' + SPRITE_VER : '';
 
