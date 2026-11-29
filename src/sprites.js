@@ -69,7 +69,12 @@ function spritePoseFor(f) {
   switch (st) {
     case 'blockstun': return 'block';
     case 'crouch': return f.holdBack ? 'block' : 'idle';
-    case 'walk': return 'idle';   // 走路统一用 idle 图 + 程序化弹跳步
+    case 'walk': {
+      // 有走路帧就用走路帧，没有（新角色还没做、或者速度还不够）就退回 idle。
+      // 退回是安全的：bank.get() 找不到 walk1 也会自己落到 idle，这里只是提前一点。
+      const wf = walkFrameFor(f);
+      return wf || 'idle';
+    }
     case 'air': return 'jump';
     case 'hitstun': case 'knockdown': case 'getup': case 'ko': return 'hurt';
     case 'win': return 'win';
@@ -134,6 +139,30 @@ const CAST_ORB = {
 const WALK_STRIDE = 100;
 const RUN_STRIDE = 132;
 
+/* ---------- 走路三帧的切换 ----------
+   三帧一个 stride（一步）：
+     walk1 接触 —— 前脚跨到最前、后脚尖点地
+     walk2 过渡 —— 双腿收拢、一腿抬起、身体最高
+     walk3 蹬地 —— 前腿在身下承重、后腿后伸
+   三张图在 _walk_batch.py 里已经对齐到同一个画布坐标（头顶同高、脚底同线、
+   躯干重心同 x），所以这里只负责切帧，不做任何补偿位移 —— 一旦开始补偿，
+   就等于承认素材没对齐，越补越飘。
+
+   帧率：走 248px/s ÷ 100px ≈ 2.5 步/秒 × 3 帧 ≈ 7.4 帧/秒；跑 445 ÷ 132 ≈ 3.4 步/秒
+   × 3 ≈ 10 帧/秒。都是常规视觉节奏，硬切不会有"顿"的感觉。 */
+const WALK_FRAMES = ['walk1', 'walk2', 'walk3'];
+
+function walkFrameFor(f) {
+  if (f.state !== 'walk') return null;
+  const spd = Math.abs(f.vx);
+  if (spd < 24) return null;                 // 还没真动，保持 idle，别一碰方向键就抽帧
+  const stride = f.running ? RUN_STRIDE : WALK_STRIDE;
+  const p = (f.walkPhase || 0) / stride;     // 0~1 = 走完一步
+  const frac = ((p % 1) + 1) % 1;
+  const i = Math.min(2, Math.floor(frac * 3));
+  return WALK_FRAMES[i];
+}
+
 function walkCycle(f) {
   if (f.state !== 'walk') return null;
   const spd = Math.abs(f.vx);
@@ -143,8 +172,11 @@ function walkCycle(f) {
   const steps = (f.walkPhase || 0) / stride;
   const s = Math.sin(steps * Math.PI);       // 每步一个正负循环
   const a = Math.abs(s);                     // 0=落地(两腿分开), 1=过渡(腿并拢最高)
-  const stretch = running ? 0.085 : 0.055;   // 过渡态拔高多少
-  const squash = running ? 0.060 : 0.042;    // 落地态压扁多少
+  // 有了真帧之后 squash/stretch 砍到原来的大约一半。三帧本身已经带着腿部屈伸，
+  // 再叠一道 5.5% 的挤压会有"压弹簧"的味道 —— 看着不像腿在动，像整个人被踩了一脚。
+  // 保留一半是为了：真帧只是三个离散姿势，帧与帧之间那点起伏还得靠变形补。
+  const stretch = running ? 0.045 : 0.026;   // 过渡态拔高多少
+  const squash = running ? 0.032 : 0.020;    // 落地态压扁多少
   return {
     steps: steps, s: s, a: a, stride: stride, running: running,
     // 竖向缩放以"脚"为支点：过渡态(a=1)拔高、落地态(a=0)压扁。
