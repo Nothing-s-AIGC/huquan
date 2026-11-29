@@ -333,6 +333,34 @@ ctx.drawImage(p.img, -p.ax, -p.h + FOOT_PAD, p.w, p.h);
 
 **验证方法是把舞台涂成纯色再数像素**（`_feet_probe.js`）：洋红底上找角色最下一行非背景像素。修复后钢板 451、小狐狐 450，距 `GROUND_Y=452` 只剩 1~2px（那点差是 alpha 边缘的抗锯齿）。改之前是 6~7px。
 
+### 缓存：改了 js 但画面没变
+
+排查"脚被裁"的时候顺手堵上的一个坑。`index.html` 原来把 13 个源文件写成裸路径：
+
+```html
+<script src="src/sprites.js"></script>
+```
+
+浏览器照常缓存。改完代码、普通刷新，跑的可能还是上一版 —— 于是"已经修好的脚"看起来还是坏的。
+
+现在改成运行时写入：
+
+```js
+var V = '20261129c';
+var Q = /^https?:$/.test(location.protocol) ? '?v=' + V : '';
+for (...) document.write('<script src="src/' + FILES[i] + '.js' + Q + '"><\/script>');
+```
+
+三个决定都有具体原因：
+
+| 做法 | 为什么 |
+|---|---|
+| 只在 `http/https` 挂 `?v=` | 项目支持双击 `index.html` 直接玩，而 `file://` 下带 query 的 `<script>` 在 Chrome 会 404 |
+| 用 `document.write` 而不是 `appendChild` | 13 个文件有严格装载顺序（`util` 提供常量、`game` 依赖前面所有类），`appendChild` 默认 async 会乱序 |
+| 版本号有两处 | `SPRITE_VER` 管图片 URL，`index.html` 里的 `V` 管 js；改素材只需前者，改代码两者都改 |
+
+**验证**：`_http_check.js` 用 headless 打开 `http://127.0.0.1:8123/index.html`，打印实际生效的 13 个 `src` —— 全部带 `?v=20261129c`，零异常。`file://` 侧由 `check-page.js` 覆盖，`sprites` 两个都是 `ready`。
+
 
 **手必须三帧统一。** 第一版钢板的 `walk3` 把待机拳架带进来了，另外两帧是自然下垂 —— 循环起来手每三帧抽一下，比腿不动还难看。要么三帧都松手、要么三帧都握拳，生成时就得在 prompt 里写死。
 
