@@ -649,6 +649,7 @@ class Game {
       const f = new Fighter(this, def, i, 0, 1);
       f.state = 'idle';
       f.noShadow = true;
+      f.menuPose = true;      // 标题页 / 选角页用 3/4 视角立绘，不是战斗用的侧身图
       return f;
     });
 

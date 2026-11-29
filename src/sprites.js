@@ -48,6 +48,10 @@ function bankFor(def) {
 
 /* ---------- 状态 -> 动作图 ---------- */
 function spritePoseFor(f) {
+  // 菜单姿势：标题页 / 选角页用 3/4 视角的立绘，比战斗用的严格侧身好看得多。
+  // bank 里没有 menu 图时 get() 会退回 idle，所以钢板（还只有正面素材）不用另配。
+  if (f.menuPose) return 'menu';
+
   const st = f.state;
 
   if (st === 'attack' && f.move) {
@@ -90,20 +94,13 @@ function spritePoseFor(f) {
    判断单张图朝向的可靠办法：**看尾巴在画面哪一侧** —— 尾巴长在背后，
    "尾巴在左" = 角色朝右。别靠脸/重心判断，正面 chibi 上它们几乎对称。 */
 const CHAR_BASE = {
-  xiaohuhu: -1,    // 站姿/拳/跳/格挡/受击/胜利 都是朝左画的
-  gangban: 1,      // 整套朝右
+  // 小狐狐已整套换成侧身绿幕素材（shots/side/xiaohuhu -> _sheet_split.py 切出），
+  // 同一张 sprite sheet 里 8 个姿势朝向天然一致，全部朝右，没有例外。
+  xiaohuhu: 1,
+  gangban: 1,      // 整套朝右（仍是旧的正面素材）
 };
 const POSE_BASE = {
-  xiaohuhu: {
-    kick: 1,       // 例外：kick 这张原图朝右
-    // cast 也是例外，而且判据不能用尾巴 —— 这张是正面站姿、双手各托一颗冰球，
-    // 尾巴只是从裙后偏右垂下来。真正的方向看"哪颗球是发力手"：
-    // 画面右侧那颗更大更亮（像素面积 3917 vs 2486）、位置更高更外，
-    // 所以这个姿势画的是朝右推球 → 基准 +1。
-    // 之前按尾巴判成 -1，等于让她"朝反方向推冰球"，玩家读起来就是
-    // "施法只有一个朝向 / 方向不对"。
-    cast: 1,
-  },
+  xiaohuhu: {},
   gangban: {},
 };
 function poseBase(charId, poseName) {
@@ -118,7 +115,10 @@ function poseBase(charId, poseName) {
    作用：手部蓄力光效、投射物出膛位置都对准"前手那颗球"，
    而不是写死 f.x + 42 —— 抬手位置对不上时，光效看起来就像"从肚子上飞出去"。 */
 const CAST_ORB = {
-  xiaohuhu: { x: 292, y: 232, back: { x: 60, y: 258 } },   // 双手各一颗，前手在右
+  // 侧身施法图只有一颗冰球（前手推出），坐标按「b-r>110 的高饱和蓝色区域质心」实测。
+  // 画布 285×438（本体 420 高），冰球质心 (251, 208)。换素材后必须重量，否则
+  // 光效会从肚子或者空地上飞出去。
+  xiaohuhu: { x: 251, y: 208 },
   gangban: { x: 294, y: 203 },                             // 单球前推，没有"背手球"
 };
 
