@@ -251,6 +251,23 @@ function whiteSilhouette(p) {
 }
 
 /* ---------- 用立绘绘制角色 ---------- */
+
+/* 素材底部留白补偿 —— 这是"脚显示不完整"的真正原因。
+   处理脚本（_apply_side.py / _apply_walk.py / _pose_batch.py）输出时，
+   内容底边（alpha 最低行）统一停在画布底边往上 6px（走/跑帧 7px），
+   而这里是拿**画布底边**对齐脚底的：drawImage 的 -p.h 意味着图底贴在 pivotY。
+   于是整个角色离地 6 * k ≈ 2.6px。
+
+   单看不明显，但走路/跑步时 walkCycle 还会叠 2.0~4.2px 的腾空 bob，
+   合计最多 6.8px —— 脚和影子之间空出一条缝，读起来就是"脚没画完 / 人在飘"。
+
+   所以绘制时把图整体往下挪 6px，让**内容底边**精确落在 pivotY：
+     dy = -p.h + FOOT_PAD  →  图坐标 432 映射到 canvas 的 0，正是脚底。
+   这个偏移在 scale(sy) 之内，压扁/拔高时脚底依然不跑（内容底恒在 0）。
+   数值取 6 而不是逐 pose 精确值：走/跑帧是 7，差 1 素材像素 = 0.44 屏幕像素，
+   肉眼无差；真要精确就得让生成脚本把 footBottom 写进 sprite-data。 */
+const FOOT_PAD = 6;
+
 function drawSpriteFighter(ctx, f, bank, showBoxes) {
   const P = f.def.palette;
   const S = ((f.def.rig && f.def.rig.scale) || 1) * (f.scaleMul || 1);
@@ -430,7 +447,7 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
       ctx.rotate(rot * f.facing);   // 旋转是屏幕空间量，不能用 F
       ctx.scale(F * sx, sy);
       ctx.scale(k, k);
-      ctx.drawImage(p.img, -p.ax, -p.h, p.w, p.h);
+      ctx.drawImage(p.img, -p.ax, -p.h + FOOT_PAD, p.w, p.h);
       ctx.restore();
     }
   }
@@ -447,7 +464,7 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
         ctx.rotate(rot * f.facing);   // 旋转是屏幕空间量，不能用 F
         ctx.scale(F * sx, sy);
         ctx.scale(k, k);
-        ctx.drawImage(p.img, -p.ax, -p.h, p.w, p.h);
+        ctx.drawImage(p.img, -p.ax, -p.h + FOOT_PAD, p.w, p.h);
         ctx.restore();
       }
     }
@@ -459,7 +476,7 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
   ctx.scale(F * sx, sy);
   ctx.scale(k, k);
 
-  ctx.drawImage(p.img, -p.ax, -p.h, p.w, p.h);
+  ctx.drawImage(p.img, -p.ax, -p.h + FOOT_PAD, p.w, p.h);
 
   // 施法：把"背手那颗球"压暗。
   // 两颗球一样亮的时候，玩家根本判断不出哪只手在发力 —— 这是这张对称立绘
@@ -487,7 +504,7 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
     const sil = whiteSilhouette(p);
     if (sil) {
       ctx.globalAlpha = clamp(f.flash / 5, 0, 1) * 0.72;
-      ctx.drawImage(sil, -p.ax, -p.h, p.w, p.h);
+      ctx.drawImage(sil, -p.ax, -p.h + FOOT_PAD, p.w, p.h);
       ctx.globalAlpha = 1;
     }
   }
