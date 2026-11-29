@@ -70,51 +70,51 @@ const SPRITE_MANIFEST = {
       },
       "idle": {
         "file": "idle.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 170.3
+        "ax": 167.7
       },
       "jump": {
         "file": "jump.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 173.2
+        "ax": 165.4
       },
       "punch": {
         "file": "punch.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 161.0
+        "ax": 157.5
       },
       "kick": {
         "file": "kick.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 149.0
+        "ax": 144.4
       },
       "cast": {
         "file": "cast.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 167.1
+        "ax": 157.3
       },
       "block": {
         "file": "block.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 171.2
+        "ax": 171.8
       },
       "hurt": {
         "file": "hurt.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 172.5
+        "ax": 168.6
       },
       "win": {
         "file": "win.png",
-        "w": 306,
+        "w": 300,
         "h": 438,
-        "ax": 163.6
+        "ax": 160.7
       }
     }
   }
