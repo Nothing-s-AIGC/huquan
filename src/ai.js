@@ -88,8 +88,9 @@ class AIController {
       return out;
     }
 
-    // 3) 超必杀：气满 + 中近距离
-    if (me.meter >= 100 && dist < 155 && r < this.cfg.superChance) {
+    // 3) 超必杀：气满 + 中近距离。铁头撞改成单发突进后，判定要往中距离放：
+    //    蓄力 22 帧站住不动、之后才冲，靠得太近反而会冲过头撞空。
+    if (me.meter >= 100 && dist < 170 && opp.grounded && r < this.cfg.superChance) {
       P.sup = true;
       this.moveDir = toward;
       return out;

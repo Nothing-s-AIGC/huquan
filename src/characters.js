@@ -194,13 +194,22 @@ const CHAR_GANGBAN = {
       vy: -820, launch: -500, pose: 'dpKick', sfx: 'cast_fire',
       meterGain: 14, fx: 'fire',
     }),
+    /* 铁头撞：单次命中，不拆段。
+       设计上和「多段突进」是两种手感，不能直接把 8 段压成 1 段：
+         - 多段的爽感分散在"连打"上，单段的爽感只能压在这一下，所以顿帧 14 帧
+           （233ms，接近街霸重击的 2 倍）、震屏 15px、命中加白闪。
+         - 蓄力 22 帧（366ms）是给对手的读招窗口 —— 单发 190 伤必须有代价，
+           不然变成"气满即抽奖"。
+         - 蓄力期站住不动（vxFrom 20），出招那 10 帧才把速度打到 820。
+           普通 vxHold 从第 1 帧就生效，22 帧蓄力会先冲出去 280px，撞成空招。 */
     sup: mkMove('sup', {
-      label: '焚天狐火', cmd: '空格　超必杀（气满）',
-      startup: 10, active: 32, recovery: 30,
-      damage: 32, hitstun: 22, blockstun: 14, hitstop: 5,
-      hitboxes: [{ x: 18, y: -186, w: 158, h: 180 }],
-      hits: 8, hitEvery: 4, vx: 240, vxHold: true,
-      pose: 'superDash', sfx: 'super',
+      label: '钢壳铁头', cmd: '空格　超必杀（气满）',
+      startup: 22, active: 5, recovery: 26,
+      damage: 190, hitstun: 30, blockstun: 20, hitstop: 14,
+      hitboxes: [{ x: 16, y: -176, w: 96, h: 156 }],
+      launch: -300, knockback: 620, knockdown: false,
+      vx: 820, vxHold: true, vxFrom: 20, vxTo: 27,
+      pose: 'headbutt', sfx: 'iron', impact: 'iron',
       meterCost: 100, meterGain: 0, fx: 'fire', isSuper: true,
     }),
   },

@@ -62,6 +62,7 @@ function spritePoseFor(f) {
       case 'dp': case 'dpKick': return 'kick';
       case 'cast': case 'superCast': return 'cast';
       case 'dashAttack': case 'superDash': return 'punch';
+      case 'headbutt': return 'headbutt';
       default: return 'punch';
     }
   }
@@ -138,6 +139,9 @@ const CAST_ORB = {
 // 之前取 34px，算出来 7 步/秒，播起来像高频抖动而不是走路。
 const WALK_STRIDE = 100;
 const RUN_STRIDE = 132;
+// 冲刺类招（铁头撞 vx=820）专用的步幅。套 WALK_STRIDE 会算出 8 步/秒的高频抖动，
+// 170 对应约 4.8 步/秒 —— 读起来是"低头小跑撞过去"，不是"站在冰面上滑"。
+const DASH_STRIDE = 170;
 
 /* ---------- 走路三帧的切换 ----------
    三帧一个 stride（一步）：
@@ -231,6 +235,14 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
   const castT = casting ? clamp(f.moveFrame / Math.max(1, f.move.startup || 1), 0, 1) : 0;
   let leanX = f.facing * (5 + (casting ? 8 * castT : 0));
 
+  // 铁头撞：素材本身只是"弯腰低头"，静态图里读不出"正在往前顶"—— 那个势头得靠
+  // 位移和角度补。蓄力 22 帧里整个人往后坐（顺便当读招信号），出招那 4 帧
+  // 把重心整块压出去。只描一张图的话，看起来会是"站着低头"而不是"冲出去撞"。
+  const headbutt = !!(f.state === 'attack' && f.move && f.move.pose === 'headbutt');
+  const hbWind = headbutt ? clamp(f.moveFrame / Math.max(1, f.move.startup || 1), 0, 1) : 0;
+  const hbGo = headbutt ? clamp((f.moveFrame - f.move.startup) / 4, 0, 1) : 0;
+  if (headbutt) leanX += f.facing * (-14 * hbWind + 22 * hbGo);
+
   // 影子
   if (!f.noShadow) {
     ctx.save();
@@ -289,6 +301,13 @@ function drawSpriteFighter(ctx, f, bank, showBoxes) {
     rot += 0.02 + 0.055 * castT;
     sy *= 1 - 0.045 * (1 - castT) + 0.02 * castT;   // 蓄力略蹲、出手略长
     sx *= 1 + 0.03 * Math.sin(castT * Math.PI);
+  }
+
+  // 铁头撞：绕脚底旋转。素材的弯腰角在 Q 版大头上只到"半低头"，再压 9° 才是
+  // "头顶朝前"的读法；蓄力期反向仰 3°（起跑前的后坐）。
+  if (headbutt) {
+    rot += -0.06 * hbWind + 0.20 * hbGo;
+    sy *= 1 + 0.05 * hbGo - 0.02 * hbWind;
   }
 
   // 走路 / 跑步：弹跳步叠加到已有变形上

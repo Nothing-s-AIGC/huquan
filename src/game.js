@@ -304,6 +304,12 @@ class FightScene {
       atk.lastHitFrame = atk.moveFrame;
       atk.hitsDone++;
       atk.meter = Math.min(atk.maxMeter, atk.meter + (blocked ? move.meterGain * 0.4 : move.meterGain));
+      if (move.impact === 'iron' && !blocked) {
+        // 撞到人的瞬间自己被顶住：冲刺动量交给对手，自己吃一股反作用力往回弹一小步。
+        // 少了这一下，115 宽的判定 + 137 的冲刺会让人从对手身上直接穿过去。
+        atk.dashStopped = true;
+        atk.vx = -atk.facing * 70;
+      }
     }
 
     const dur = blocked ? 3 : (move.hitstop || 5);
@@ -321,11 +327,23 @@ class FightScene {
     } else {
       this.game.fx.impact(point.x, point.y, atk.facing, move.fx, power);
       this.game.fx.floatText(def.x + rand(-10, 10), def.y - 178, String(res.dmg), elemColor, 18 + Math.round(power * 10));
-      SFX.play(power > 0.75 ? 'hit_heavy' : 'hit_light');
-      this.game.shake(3 + power * 6, 10 + power * 9);
-      if (move.isSuper) {
-        this.game.flash(0.55, 8);
-        this.game.shake(9, 20);
+      if (move.impact === 'iron') {
+        // 铁头撞：单发命中，没有"后续几段"帮你维持打击感，所有反馈都得压在这一下。
+        // 走 else 分叉而不是在原基础上叠加 —— 它要比普通超必杀再重一档，
+        // 只多叠一点星火会显得"说是铁头，打起来像摸了一下"。
+        this.game.fx.burst(point.x, point.y, '#ffe6a0', 20, 1.5);
+        this.game.fx.burst(point.x, point.y, '#ffd24d', 12, 2.2);
+        this.game.fx.floatText(point.x, point.y - 54, '铛！', '#ffeaa0', 26);
+        this.game.flash(0.62, 9);
+        this.game.shake(15, 26);
+        SFX.play('iron_hit');
+      } else {
+        SFX.play(power > 0.75 ? 'hit_heavy' : 'hit_light');
+        this.game.shake(3 + power * 6, 10 + power * 9);
+        if (move.isSuper) {
+          this.game.flash(0.55, 8);
+          this.game.shake(9, 20);
+        }
       }
     }
 

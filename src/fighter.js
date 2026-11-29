@@ -52,6 +52,9 @@ class Fighter {
     this.dead = false;
     this.airAtkUsed = false;
     this.superFlashT = 0;
+    // 冲刺类招（铁头撞）撞到人之后要立刻被"顶住"。不然判定框宽 115 + 冲刺 137，
+    // 人会从对手身上穿过去，画面读起来不是"撞飞"而是"穿模"。
+    this.dashStopped = false;
     this.winT = 0;
 
     // 跑步：双击前触发，按住方向维持
@@ -388,9 +391,12 @@ class Fighter {
     this.canCancel = false;
     this.chainCount = keepChain ? prevChain + 1 : 0;
     this.crouching = !!m.crouch;
+    this.dashStopped = false;   // 新一招重新允许冲刺（命中刹停只对当次有效）
     this.clearBuf();     // 缓冲区的按键已被这次出招消费掉
 
-    if (this.grounded) this.vx = m.vx ? m.vx * this.facing : 0;
+    // 起手初速。带 vxFrom 的招（蓄力后爆发，如铁头撞）起手要站住不动，
+    // 速度由 updateAttack 在 vxFrom 那一帧才给 —— 否则 22 帧蓄力会先冲出去撞空。
+    if (this.grounded) this.vx = (m.vx && m.vxFrom === undefined) ? m.vx * this.facing : 0;
     else if (m.vx) this.vx = m.vx * this.facing;
     if (m.vy) { this.vy = m.vy; this.grounded = false; this.jumpG = 0; }
     if (m.isSuper) {
@@ -406,7 +412,13 @@ class Fighter {
     if (!m) { this.state = 'idle'; return; }
     this.moveFrame++;
 
-    if (m.vxHold) this.vx = m.vx * this.facing;
+    // 冲刺窗口：vxFrom / vxTo 都在的招只在 [vxFrom, vxTo] 这段里维持冲刺速度，
+    // 其余帧按摩擦减速。给"蓄力 → 爆发 → 滑停"这种节奏用，普通招没这两个字段，
+    // dashOn 恒为 true，行为和原来一模一样。
+    const dashOn = (m.vxFrom === undefined
+      || (this.moveFrame >= m.vxFrom && this.moveFrame <= (m.vxTo === undefined ? 1e9 : m.vxTo)))
+      && !this.dashStopped;   // 撞到人就被顶住，不再往前穿
+    if (m.vxHold && dashOn) this.vx = m.vx * this.facing;
     else if (this.grounded) this.vx *= 0.84;
 
     // 投射物生成
@@ -476,10 +488,13 @@ class Fighter {
 
     // 每次跨过一步的边界 = 落地瞬间 → 脚下扬尘
     if (this.grounded && Math.abs(this.vx) > 90) {
-      const stride = this.running ? RUN_STRIDE : WALK_STRIDE;
+      // 冲刺窗口类的招（铁头撞）速度是走路的 3 倍多，套 WALK_STRIDE 会变成
+      // 每秒 8 步的高频抖动；换长步幅才是"低头小跑撞过去"的步点。
+      const dashMv = this.state === 'attack' && this.move && this.move.vxFrom !== undefined;
+      const stride = dashMv ? DASH_STRIDE : (this.running ? RUN_STRIDE : WALK_STRIDE);
       if (Math.floor(this.walkPhase / stride) !== Math.floor(prevPhase / stride)) {
-        this.game.fx.dust(this.x - sgn(this.vx) * 15, this.y, this.running ? 4 : 2,
-          this.running ? '#e8eff8' : '#d6e2f0');
+        this.game.fx.dust(this.x - sgn(this.vx) * 15, this.y, this.running || dashMv ? 4 : 2,
+          this.running || dashMv ? '#e8eff8' : '#d6e2f0');
       }
     }
     if (!this.grounded) {
@@ -556,7 +571,9 @@ class Fighter {
     this.hitstun = move.hitstun;
     this.flash = 6;
     this.jitter = 5;
-    this.vx = from.facing * (move.launch ? 90 : 230);
+    // 击退：默认按"是否浮空"给 90 / 230。单发重击（铁头撞）自带 knockback，
+    // 数值直接覆盖 —— 单次命中的全部推力都要在这一下给足，不然"撞飞"读不出来。
+    this.vx = from.facing * (move.knockback || (move.launch ? 90 : 230));
     if (move.launch) {
       this.vy = move.launch;
       this.grounded = false;

@@ -1,4 +1,4 @@
-// 由 _apply_side.py（8 个战斗姿势）/ _apply_walk.py（3 个走路帧）生成，请勿手改
+// 由 _apply_side.py（8 个战斗姿势）/ _apply_walk.py（3 个走路帧）/ _pose_batch.py（补充单张）生成，请勿手改
 // 文件末尾的 spritePoseFor() 与朝向表在 src/sprites.js 里，别混在一起改
 const SPRITE_MANIFEST = {
   "xiaohuhu": {
@@ -150,6 +150,12 @@ const SPRITE_MANIFEST = {
       "walk3": {
         "file": "walk3.png",
         "w": 300,
+        "h": 438,
+        "ax": 167.7
+      },
+      "headbutt": {
+        "file": "headbutt.png",
+        "w": 346,
         "h": 438,
         "ax": 167.7
       }

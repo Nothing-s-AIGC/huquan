@@ -93,6 +93,19 @@ const SFX = {
         this.noise(0.55, 0.26, 500, 0.5, 0, 'lowpass');
         this.tone(70, 40, 0.7, 'sine', 0.20, 0.05);
         break;
+      case 'iron':
+        // 铁头撞起手/冲刺：金属被推着走的摩擦声，低频跟着顶起来
+        this.noise(0.28, 0.20, 2400, 1.1);
+        this.tone(90, 270, 0.26, 'sawtooth', 0.12);
+        break;
+      case 'iron_hit':
+        // 命中：三层高频错开 6~12ms，耳朵听到的是"铛"，不是"咚"。
+        // 低频那一层负责体重，没有它金属声会飘成敲钉子。
+        this.noise(0.06, 0.34, 5600, 2.6, 0, 'highpass');
+        this.tone(1240, 620, 0.20, 'square', 0.15);
+        this.tone(1860, 980, 0.16, 'triangle', 0.10, 0.006);
+        this.tone(86, 40, 0.24, 'sine', 0.26);
+        break;
       case 'ko':
         this.tone(420, 60, 0.75, 'sawtooth', 0.24);
         this.noise(0.5, 0.28, 300, 0.5, 0, 'lowpass');
