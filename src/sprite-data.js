@@ -60,55 +60,61 @@ const SPRITE_MANIFEST = {
     }
   },
   "gangban": {
-    "scale": 0.4034,
+    "scale": 0.4571,
     "poses": {
+      "menu": {
+        "file": "menu.png",
+        "w": 265,
+        "h": 438,
+        "ax": 146.8
+      },
       "idle": {
         "file": "idle.png",
-        "w": 285,
-        "h": 476,
-        "ax": 160.4
-      },
-      "kick": {
-        "file": "kick.png",
-        "w": 336,
-        "h": 467,
-        "ax": 164.9
-      },
-      "cast": {
-        "file": "cast.png",
-        "w": 375,
-        "h": 458,
-        "ax": 149.0
-      },
-      "block": {
-        "file": "block.png",
-        "w": 268,
-        "h": 461,
-        "ax": 150.1
-      },
-      "punch": {
-        "file": "punch.png",
-        "w": 342,
-        "h": 459,
-        "ax": 163.9
+        "w": 306,
+        "h": 438,
+        "ax": 170.3
       },
       "jump": {
         "file": "jump.png",
-        "w": 304,
-        "h": 465,
-        "ax": 140.0
+        "w": 306,
+        "h": 438,
+        "ax": 173.2
+      },
+      "punch": {
+        "file": "punch.png",
+        "w": 306,
+        "h": 438,
+        "ax": 161.0
+      },
+      "kick": {
+        "file": "kick.png",
+        "w": 306,
+        "h": 438,
+        "ax": 149.0
+      },
+      "cast": {
+        "file": "cast.png",
+        "w": 306,
+        "h": 438,
+        "ax": 167.1
+      },
+      "block": {
+        "file": "block.png",
+        "w": 306,
+        "h": 438,
+        "ax": 171.2
       },
       "hurt": {
         "file": "hurt.png",
-        "w": 267,
-        "h": 451,
-        "ax": 150.6
+        "w": 306,
+        "h": 438,
+        "ax": 172.5
       },
       "win": {
         "file": "win.png",
-        "w": 317,
-        "h": 464,
-        "ax": 142.5
+        "w": 306,
+        "h": 438,
+        "ax": 163.6
       }
     }
   }
